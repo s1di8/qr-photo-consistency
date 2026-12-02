@@ -8,7 +8,7 @@ A lightweight Python script using only the standard library to validate **consis
 
 ## QR Format (V0)
 
-With the default `JUMLAH_HEX = 3` (**8 fields** total):
+With the default `HEX_COUNT = 3` (**8 fields** total):
 
 ```text
 <device_code>|<hex_1>|<hex_2>|<hex_3>|<R1/R0>|<cuaca>|<DDMMYYYY>|<HHMM>
