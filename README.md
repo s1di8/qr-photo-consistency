@@ -1,68 +1,122 @@
 QR Photo Consistency Validator (V0)
-A lightweight Python script, standard library only, that checks the consistency between QR metadata and the visual context of a photo: dominant HEX colors, a road flag, Object + Modifier weather/condition codes, and hour ranges that wrap past midnight.
-Note: This script checks logical consistency between QR metadata and photo conditions. It is not proof of image authenticity.
 
-QR FORMAT (V0)
-With the default HEX_COUNT = 3, the QR string has 8 fields:
+A lightweight, standard-library-only Python validator that checks logical consistency between QR metadata and the visual context of a photograph.
+
+The validator compares dominant HEX color codes, road visibility, Object + Modifier weather codes, calendar dates, and plausible shooting-hour ranges, including time windows that cross midnight.
+
+«Important: This tool validates logical consistency between QR metadata and photo conditions. It does not verify image authenticity or detect sophisticated photo manipulation.»
+
+---
+
+1. QR Format (V0)
+
+With the default "HEX_COUNT = 3", the QR payload contains exactly 8 fields, separated by the "|" character.
+
+Payload Structure
 
 <device_code>|<hex_1>|<hex_2>|<hex_3>|<R1/R0>|<weather>|<DDMMYYYY>|<HHMM>
 
-EXAMPLE
+Example
 
 SmGHf|#0F0D0C|#B5622A|#485655|R1|DRK|02122026|2045
 
-Field Meaning
-device_code Must exist in DEVICE_MAP
-hex_1..hex_3 Dominant colors of the photo, as #RRGGBB
-R1 / R0 Road visible / not visible
-weather Object + Modifier code (see below)
-DDMMYYYY A real calendar date
-HHMM 24-hour time
+Field Specification
 
-Key Features in V0
-Configurable color slots (HEX_COUNT): The number of HEX fields is adjustable (default 3). Each HEX is matched against what is left of the photo's color pool, so one bad HEX only nulls itself instead of invalidating the other slots.
-HSV color mapping (colorsys): Colors are classified as black (K), white (W), gray (X), orange (O), yellow (Y), red (R), green (G), or blue (B).
-Object + Modifier weather codes: A base code plus a modifier, e.g., DRK (dark) + R (room) = DRKR.
-Indoor exemption (INDOOR_WEATHER): Indoor codes such as DRKR skip the outdoor hour-window check.
-Midnight-crossing hour ranges: Ranges such as (18, 5) cover 18:00 through 05:59.
-Per-field result: Every field that fails is reported as "null", so you can see exactly what did not match.
+Field| Description
+"device_code"| Must exist in "DEVICE_MAP"
+"hex_1..hex_3"| Dominant photo colors in "#RRGGBB" format
+"R1 / R0"| Road visible / road not visible
+"weather"| Object + Modifier weather code
+"DDMMYYYY"| Valid calendar date
+"HHMM"| 24-hour time format
 
-COLOR CODES
+---
 
-Code Color Rule (summary)
-K Black Largest channel below 50
-W White All channels at least 200 and nearly equal
-X Gray Channel spread below 20
-O Orange Hue 12 to 45 degrees, enough saturation
-Y Yellow Hue 45 to 70 degrees, enough saturation
-R / G / B Red / Green / Blue Strongest channel wins; ties give "null"
+2. Key Features
 
-All thresholds are heuristics and are defined at the top of validator_qr.py.
+- Configurable HEX slots: "HEX_COUNT" controls the number of color fields. The default is 3.
+- Independent color matching: Each HEX value is matched against the remaining photo color pool. A failed color slot does not automatically invalidate the other slots.
+- HSV color classification: Uses Python's built-in "colorsys" module to classify colors into eight categories.
+- Object + Modifier weather system: Weather codes combine a base condition with an optional modifier. For example, "DRK" + "R" (room) produces "DRKR".
+- Indoor weather exemption: Codes listed in "INDOOR_WEATHER", such as "DRKR", bypass the outdoor hour-window validation.
+- Midnight-crossing hour ranges: Supports time windows such as "(18, 5)", representing 18:00 through 05:59.
+- Per-field validation: Each metadata field is evaluated independently. Failed fields are reported as ""null"" in the result details.
 
+---
 
-WEATHER CODES
+3. Color Classification
 
-Group Codes
-Bright / warm CLR Clear, SP Scorching heat
-Dark / night / indoor DRK Dark, DRKR Dark indoor (room), DRKN Night rain, DRKTM Night thunderstorm
-Cloudy / foggy CLD Cloudy, CLDB Heavy overcast, CLFG Foggy, SK Dense smoke (thicker than fog)
-Rain & wind RN Rain, RNZ Drizzle, RNYX Windy rain, RNZX Rainstorm, RNWT Rain and snow
-Extreme / other RVC Volcanic ash rain, RFRN Acid rain, STM Thunderstorm, WT Snow
+The validator converts RGB values into HSV-based color classifications.
 
-USAGE
+Code| Color| Classification Rule
+"K"| Black| Largest RGB channel is below 50
+"W"| White| All channels are at least 200 and nearly equal
+"X"| Gray| RGB channel spread is below 20
+"O"| Orange| Hue between 12° and 45°, with sufficient saturation
+"Y"| Yellow| Hue between 45° and 70°, with sufficient saturation
+"R"| Red| Red is the strongest channel
+"G"| Green| Green is the strongest channel
+"B"| Blue| Blue is the strongest channel
 
-Run the built-in quick tests with Python 3.9+:
+Additional rules:
+
+- RGB ties in the dominant-channel classification return ""null"".
+- All classification thresholds are heuristic.
+- Threshold values are configurable at the top of "validator_qr.py".
+
+---
+
+4. Weather Classification
+
+Weather metadata uses an Object + Modifier code structure.
+
+Category| Code| Description
+Bright / Warm| "CLR"| Clear
+Bright / Warm| "SP"| Scorching heat
+Dark / Night / Indoor| "DRK"| Dark
+Dark / Night / Indoor| "DRKR"| Dark indoor (room)
+Dark / Night / Indoor| "DRKN"| Night rain
+Dark / Night / Indoor| "DRKTM"| Night thunderstorm
+Cloudy / Foggy| "CLD"| Cloudy
+Cloudy / Foggy| "CLDB"| Heavy overcast
+Cloudy / Foggy| "CLFG"| Foggy
+Cloudy / Foggy| "SK"| Dense smoke (thicker than fog)
+Rain & Wind| "RN"| Rain
+Rain & Wind| "RNZ"| Drizzle
+Rain & Wind| "RNYX"| Windy rain
+Rain & Wind| "RNZX"| Rainstorm
+Rain & Wind| "RNWT"| Rain and snow
+Extreme / Other| "RVC"| Volcanic ash rain
+Extreme / Other| "RFRN"| Acid rain
+Extreme / Other| "STM"| Thunderstorm
+Extreme / Other| "WT"| Snow
+
+---
+
+5. Installation & Usage
+
+Requirements:
+
+- Python 3.9+
+- No third-party dependencies
+- Python standard library only
+
+Run Built-in Tests
 
 python validator_qr.py
 
-Example Caller
-Save this as run_check.py next to validator_qr.py and run python run_check.py:
+Example Integration
+
+Create a file named "run_check.py" in the same directory as "validator_qr.py".
 
 from validator_qr import check_qr_photo
 
 
 def main() -> None:
-    qr_string = "SmGHf|#0F0D0C|#B5622A|#485655|R1|DRK|02122026|2045"
+    qr_string = (
+        "SmGHf|#0F0D0C|#B5622A|#485655|"
+        "R1|DRK|02122026|2045"
+    )
 
     result = check_qr_photo(
         qr_raw=qr_string,
@@ -81,34 +135,92 @@ def main() -> None:
 if __name__ == "__main__":
     main()
 
-Expected output:
+Expected Output
 
 Consistent: True
 Label: CONSISTENT
-Details: {'device': 'SmGHf', 'hex_1': 'K', 'hex_2': 'O', 'hex_3': 'X', 'road': 'R1', 'weather': 'DRK', 'date': '02122026', 'timestamp': '2045'}
+Details: {
+    'device': 'SmGHf',
+    'hex_1': 'K',
+    'hex_2': 'O',
+    'hex_3': 'X',
+    'road': 'R1',
+    'weather': 'DRK',
+    'date': '02122026',
+    'timestamp': '2045'
+}
 
-Parameters of check_qr_photo
+---
 
- PARAMETER DESCRIPTION
- 
-qr_raw The QR string
-photo_rgb Exactly HEX_COUNT color codes of the photo, in any order. A different length raises ValueError
-photo_weather Weather code from photo analysis
-photo_lighting "BRIGHT", "DIM", or "DARK"
-photo_road True / False, or None to skip the road check
-photo_hour_range Plausible hour window, e.g., (6, 17) for day, (18, 5) for night
+6. API Reference
 
-Result
+"check_qr_photo()"
+
+Main validation function.
+
+Parameter| Description
+"qr_raw"| Raw QR payload string
+"photo_rgb"| Exactly "HEX_COUNT" photo color codes, in any order
+"photo_weather"| Weather code obtained from photo analysis
+"photo_lighting"| Lighting classification: "BRIGHT", "DIM", or "DARK"
+"photo_road"| "True", "False", or "None" to skip road validation
+"photo_hour_range"| Plausible shooting-hour range, such as "(6, 17)" or "(18, 5)"
+
+Validation behavior:
+
+- "photo_rgb" must contain exactly "HEX_COUNT" entries.
+- An incorrect number of color entries raises "ValueError".
+- "photo_road=None" skips road visibility validation.
+- Indoor weather codes configured in "INDOOR_WEATHER" bypass the outdoor hour-window check.
+- Hour ranges support midnight crossing.
+
+---
+
+7. The validator returns a result containing the overall consistency status, a label, and field-level details.
 
 Label Meaning
-CONSISTENT Every field matches the photo
-DATA_ANOMALY At least one field is "null"; see detail
-MALFORMED_FORMAT Wrong number of fields
+CONSISTENT All required fields match
+DATA_ANOMALY At least one field is reported as "null"
+MALFORMED_FORMAT Incorrect QR field count
+The "detail" output identifies which metadata fields passed or failed validation.
 
-Known Limitations
-The QR is plain text, so anyone who knows the format can write a QR that matches an edited photo. This is a consistency filter, not a forgery detector.
-Colors are compared by code only (for example any two reds match), not by color distance.
-Color thresholds and weather/lighting rules are heuristics and need tuning on real photos.
-The photo-side inputs (photo_rgb, photo_weather, photo_lighting, photo_road) must come from real image analysis; this script does not analyze images itself.
-Versioning
-V0 (Baseline): Locked as the reference implementation with the 8-field format (HEX_COUNT = 3), HSV color mapping, per-HEX pool matching, and Object + Modifier weather rules.
+The detail output identifies which metadata fields passed or failed validation.
+
+---
+
+8. Known Limitations
+
+1. No cryptographic protection: QR payloads are plain text. Anyone familiar with the format can generate metadata that matches an edited photograph.
+2. No image authenticity verification: The validator does not detect image manipulation, synthetic images, or forged metadata.
+3. Categorical color matching: Colors are compared by classification code rather than actual RGB or perceptual color distance.
+4. Heuristic classification: Color thresholds and weather/lighting rules require calibration against real-world photographs.
+5. External photo analysis required: Inputs such as "photo_rgb", "photo_weather", "photo_lighting", and "photo_road" must be supplied by an external image-analysis process. This script does not analyze image files directly.
+
+---
+
+9. Versioning
+
+V0 — Baseline Reference Implementation
+
+V0 is the baseline reference implementation.
+
+Locked specifications:
+
+- 8-field QR payload format.
+- Default "HEX_COUNT = 3".
+- HSV-based color classification.
+- Independent per-HEX pool matching.
+- Object + Modifier weather-code structure.
+- Indoor weather exemption.
+- Midnight-crossing hour-range validation.
+- Per-field anomaly reporting.
+
+Future versions may extend the validation architecture while maintaining compatibility with the V0 baseline where applicable.
+
+---
+
+Project Status: V0 — Baseline Specification
+
+Language: Python 3.9+
+
+Dependencies: Python Standard Library Only
