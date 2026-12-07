@@ -24,13 +24,14 @@ class TestEquipment(unittest.TestCase):
         self.assertEqual(get_device("RMX750")["model"], "Realme X7 5G (RMX750)")
 
     def test_devices_json_loaded(self):
-        # 4 device baru dari devices.json, di atas 10 device bawaan
+        # 5 device baru dari devices.json, di atas 10 device bawaan
         devices = load_devices()
         self.assertIn("GP8P", devices)
         self.assertIn("IPH16PM", devices)
         self.assertIn("EOSR5", devices)
         self.assertIn("A7IV", devices)
-        self.assertEqual(len(devices), 14)
+        self.assertIn("SM-S918", devices)
+        self.assertEqual(len(devices), 15)
         # Validator juga melihat device baru itu
         self.assertIn("GP8P", DEVICE_MAP)
 
@@ -78,7 +79,7 @@ class TestEquipment(unittest.TestCase):
 
     def test_list_devices(self):
         rows = list_devices()
-        self.assertGreaterEqual(len(rows), 14)
+        self.assertGreaterEqual(len(rows), 15)
         self.assertIn(("GP8P", "MOBILE", "Google Pixel 8 Pro"), rows)
 
 

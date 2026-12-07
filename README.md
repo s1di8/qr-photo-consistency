@@ -1,6 +1,16 @@
-QR Photo Consistency Validator (V0)
+QR Photo Consistency Validator
 
-A lightweight, standard-library-only Python validator that checks logical consistency between QR metadata and the visual context of a photograph.
+Cara paling gampang (dua perintah saja):
+
+    python3 buat.py foto.jpg              # pic jadi QR (foto.qr.png + foto.qr.txt)
+    python3 cek.py foto.jpg foto.qr.png   # ASLI / PALSU / MERAGUKAN
+
+`buat.py` bikin QR V2 yang ditandatangani, `cek.py` ngecek gambar +
+QR (file atau URL, V1/V2 otomatis). Detailnya di QR_GUIDE.md.
+File-file lama (make_qr, sign_qr, verify_image, verify_signed)
+tetap bisa dipakai.
+
+A lightweight Python validator that checks logical consistency between QR metadata and the visual context of a photograph.
 
 The validator compares dominant HEX color codes, road visibility, Object + Modifier weather codes, calendar dates, and plausible shooting-hour ranges, including time windows that cross midnight.
 

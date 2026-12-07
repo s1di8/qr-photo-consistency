@@ -1,8 +1,19 @@
 # QR untuk Setiap Gambar yang Diupload
 
-Tujuan panduan ini: setiap gambar yang diupload disertai QR, supaya
-langsung kelihatan QR itu cocok dengan gambarnya (asli) atau tidak
-cocok (meragukan).
+## Cara paling gampang — dua perintah saja
+
+```bash
+python3 buat.py foto.jpg              # pic jadi QR (foto.qr.png + foto.qr.txt)
+python3 cek.py foto.jpg foto.qr.png   # ASLI / PALSU / MERAGUKAN
+```
+
+`buat.py` bikin QR V2 yang ditandatangani (kunci dibuat otomatis
+kalau belum ada). `cek.py` nerima gambar file atau URL, QR file PNG,
+URL, file .txt, atau teks mentah — V1/V2 dikenali otomatis, kunci
+publik dicari sendiri. Tambah `--detail` kalau mau lihat pemeriksaan
+lengkapnya. Detail tiap langkah ada di bawah; file-file lama
+(`make_qr.py`, `sign_qr.py`, `verify_image.py`, `verify_signed.py`)
+tetap bisa dipakai.
 
 ## Idenya, singkat
 
