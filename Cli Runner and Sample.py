@@ -1,4 +1,3 @@
-```python
 """
 Example integration & CLI runner for QR Photo Consistency Validator (V1).
 Zero third-party dependencies (Python standard library only).
@@ -89,4 +88,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-```

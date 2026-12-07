@@ -1,4 +1,3 @@
-```python
 """
 QR Photo Consistency Validator (V1).
 
@@ -16,6 +15,37 @@ from __future__ import annotations
 import colorsys
 from collections import Counter
 from datetime import datetime
+from pathlib import Path
+
+try:
+    from PIL import Image
+
+    HAS_PIL = True
+except ImportError:  # Pillow is optional; auto-EXIF tests are skipped without it
+    Image = None  # type: ignore
+    HAS_PIL = False
+
+
+def read_exif_from_path(path) -> dict | None:
+    """Read camera model + capture time from a JPEG via Pillow, or None if unavailable."""
+    if not HAS_PIL:
+        return None
+    try:
+        with Image.open(path) as img:
+            exif = img.getexif()
+            make = exif.get(271)
+            model = exif.get(272)
+            captured_at = exif.get(36867) or exif.get(306)
+            parts = [str(x).strip() for x in (make, model) if x]
+            camera_model = " ".join(parts) if parts else None
+            return {
+                "camera_model": camera_model,
+                "captured_at": captured_at,
+                "make": make,
+                "model": model,
+            }
+    except Exception:
+        return {"camera_model": None, "captured_at": None}
 
 VERSION = "V1"
 NULL = "null"
@@ -250,6 +280,7 @@ def check_qr_photo(
     photo_environment: str | None = None,
     photo_exif: dict | None = None,
     exif_tolerance_minutes: int = 5,
+    photo_path: str | Path | None = None,
 ) -> dict:
     """
     photo_rgb              : HEX_COUNT dominant photo color codes in any order,
@@ -264,9 +295,18 @@ def check_qr_photo(
     photo_exif             : optional dict supplied by external EXIF reader, e.g.
                              {"camera_model": "Realme RMX750", "captured_at": "2026:12:07 09:30:00"}
     exif_tolerance_minutes : allowed time diff (minutes) between QR and external EXIF
+    photo_path             : optional JPEG path; EXIF is read from it (Pillow)
+                             and used as photo_exif, with the result in
+                             the returned "exif_checked" field
     """
     if len(photo_rgb) != HEX_COUNT:
         raise ValueError(f"photo_rgb must contain {HEX_COUNT} color codes")
+
+    exif_checked = None
+    if photo_path is not None:
+        exif_checked = read_exif_from_path(photo_path)
+        if exif_checked is not None:
+            photo_exif = exif_checked
 
     hex_names = [f"hex_{i}" for i in range(1, HEX_COUNT + 1)]
     empty = {
@@ -429,6 +469,7 @@ def check_qr_photo(
         "consistent": is_consistent,
         "label": label,
         "detail": detail,
+        "exif_checked": exif_checked,
     }
 
 
@@ -455,4 +496,3 @@ if __name__ == "__main__":
     print("Consistent:", res_1["consistent"])
     print("Label:", res_1["label"])
     print("Details:", res_1["detail"])
-```

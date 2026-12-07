@@ -1,12 +1,12 @@
 """
-Example runner script for the QR Photo Consistency Validator (V0).
+Example runner script for the QR Photo Consistency Validator (V1).
 """
 from validator_qr import check_qr_photo
 
 
 def main() -> None:
     qr_string = (
-        "SmGHf|#0F0D0C|#B5622A|#485655|"
+        "RMX750|#0F0D0C|#B5622A|#485655|"
         "R1|DRK|02122026|2045"
     )
 
@@ -16,7 +16,7 @@ def main() -> None:
         photo_weather="DRK",
         photo_lighting="DARK",
         photo_road=True,
-        photo_hour_range=(18, 5),
+        photo_time_of_day="NIGHT_PM",
     )
 
     print("Consistent:", result["consistent"])

@@ -1,4 +1,3 @@
-```python
 """
 Automated unit test suite for qr_validator.py / validator_qr.py.
 Covers:
@@ -257,4 +256,3 @@ class TestQRPhotoValidator(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
-```
