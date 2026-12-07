@@ -1,7 +1,13 @@
 """Verifikasi QR V2 yang ditandatangani untuk sebuah gambar.
 
 Cara pakai:
+    # Dari file lokal
     python3 verify_signed.py --image foto.jpg --qr-file qr-v2.txt --public-key public.pem
+
+    # Langsung dari URL tujuan (gambar di-download dulu, lalu dicek)
+    python3 verify_signed.py --url https://contoh.com/foto.jpg \
+        --qr-file qr-v2.txt --public-key public.pem
+
     python3 verify_signed.py --image foto.jpg --qr "V2|..." --public-key public.pem
 
     # Kondisi foto (isi sesuai yang terlihat di foto):
@@ -11,16 +17,19 @@ Cara pakai:
 
 Yang dicek, berurutan:
     1. Format V2 benar atau tidak
-    2. Hash gambar sama dengan hash di QR atau tidak
-       (gambar diubah 1 piksel saja -> hash beda -> DIPALSUKAN)
-    3. Tanda tangan Ed25519 valid dengan kunci publik atau tidak
+    2. Tanda tangan Ed25519 valid dengan kunci publik atau tidak
        (QR / payload diubah -> tanda tangan tidak valid -> DIPALSUKAN)
+    3. Hash gambar:
+       - SHA-256 sama -> file tidak berubah sama sekali (ASLI, exact)
+       - SHA-256 beda tapi jarak pHash <= 8 -> isi sama, file hanya
+         di-encode ulang / di-resize (ASLI, re-encoded)
+       - Jarak pHash > 8 -> isi gambar berubah (DIPALSUKAN)
     4. Kecocokan logis V1 dengan foto (validator V1)
        (tanda tangan valid tapi metadata tidak cocok -> MERAGUKAN)
 
 Hasil:
-    ASLI / TERVERIFIKASI  -> hash cocok, tanda tangan valid, logis konsisten
-    DIPALSUKAN            -> hash beda atau tanda tangan tidak valid
+    ASLI / TERVERIFIKASI  -> tanda tangan valid, isi cocok, logis konsisten
+    DIPALSUKAN            -> isi berubah atau tanda tangan tidak valid
     MERAGUKAN             -> tanda tangan valid, tapi logis tidak konsisten
     FORMAT QR SALAH       -> bukan format V2
 
@@ -30,12 +39,18 @@ from __future__ import annotations
 
 import argparse
 import base64
-import hashlib
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
+from image_hash import (
+    PHASH_SAME_THRESHOLD,
+    download_image,
+    hamming_distance,
+    phash_file,
+    sha256_file,
+)
 from make_qr import dominant_hexes
 from validator_qr import check_qr_photo, dominant_rgb_hex, read_exif_from_path
 
@@ -45,17 +60,28 @@ def b64url_decode(data: str) -> bytes:
 
 
 def parse_v2(qr_string: str):
-    """Kembalikan (v1, image_hash, signature_b64) atau None kalau format salah."""
+    """Kembalikan (v1, sha256, phash_atau_None, signature_b64) atau None."""
     parts = qr_string.strip().split("|")
-    if len(parts) != 11 or parts[0] != "V2":
+    if parts[0] != "V2":
         return None
-    v1 = "|".join(parts[1:9])
-    return v1, parts[9], parts[10]
+    if len(parts) == 12:  # V2.1: V2 + 8 field V1 + sha + phash + sig
+        return "|".join(parts[1:9]), parts[9], parts[10], parts[11]
+    if len(parts) == 11:  # V2 lama: tanpa phash
+        return "|".join(parts[1:9]), parts[9], None, parts[10]
+    return None
+
+
+def resolve_image(args) -> Path:
+    if args.url:
+        print(f"Download gambar dari: {args.url}")
+        return download_image(args.url)
+    return Path(args.image)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Verifikasi QR V2 yang ditandatangani")
-    parser.add_argument("--image", required=True)
+    parser.add_argument("--image", help="Path gambar lokal")
+    parser.add_argument("--url", help="URL gambar (langsung dicek dari URL tujuan)")
     parser.add_argument("--qr", help="Isi QR V2")
     parser.add_argument("--qr-file", help="File teks berisi isi QR V2")
     parser.add_argument("--public-key", default="public.pem")
@@ -72,8 +98,10 @@ def main() -> None:
         qr_string = args.qr.strip()
     else:
         parser.error("Isi salah satu: --qr atau --qr-file")
+    if bool(args.image) == bool(args.url):
+        parser.error("Isi salah satu: --image atau --url")
 
-    image_path = Path(args.image)
+    image_path = resolve_image(args)
     if not image_path.exists():
         parser.error(f"Gambar tidak ditemukan: {image_path}")
 
@@ -81,32 +109,49 @@ def main() -> None:
     if parsed is None:
         print("Hasil: FORMAT QR SALAH (bukan format V2)")
         raise SystemExit(1)
-    v1, claimed_hash, signature_b64 = parsed
+    v1, claimed_hash, claimed_phash, signature_b64 = parsed
     print("Payload V1:", v1)
-    print("Hash di QR:", claimed_hash)
-
-    actual_hash = hashlib.sha256(image_path.read_bytes()).hexdigest()
-    print("Hash gambar sekarang:", actual_hash)
-    if actual_hash != claimed_hash:
-        print("Hasil: DIPALSUKAN — gambar sudah diubah setelah ditandatangani "
-              "(hash tidak cocok)")
-        raise SystemExit(1)
-    print("Hash cocok.")
+    print("SHA-256 di QR:", claimed_hash)
+    if claimed_phash:
+        print("pHash di QR:", claimed_phash)
 
     from cryptography.hazmat.primitives import serialization
     from cryptography.exceptions import InvalidSignature
 
     public_key = serialization.load_pem_public_key(Path(args.public_key).read_bytes())
+    if claimed_phash:
+        signed_message = f"{v1}|{claimed_hash}|{claimed_phash}".encode("utf-8")
+    else:
+        signed_message = f"{v1}|{claimed_hash}".encode("utf-8")
     try:
-        public_key.verify(
-            b64url_decode(signature_b64),
-            f"{v1}|{claimed_hash}".encode("utf-8"),
-        )
+        public_key.verify(b64url_decode(signature_b64), signed_message)
     except (InvalidSignature, ValueError):
         print("Hasil: DIPALSUKAN — tanda tangan tidak valid "
               "(QR / payload sudah diubah)")
         raise SystemExit(1)
     print("Tanda tangan valid.")
+
+    actual_hash = sha256_file(image_path)
+    print("SHA-256 gambar sekarang:", actual_hash)
+    re_encoded = False
+    if actual_hash == claimed_hash:
+        print("SHA-256 cocok: file tidak berubah sama sekali.")
+    elif claimed_phash:
+        actual_phash = phash_file(image_path)
+        distance = hamming_distance(claimed_phash, actual_phash)
+        print(f"SHA-256 beda, pHash gambar sekarang: {actual_phash} "
+              f"(jarak Hamming: {distance}, batas: {PHASH_SAME_THRESHOLD})")
+        if distance <= PHASH_SAME_THRESHOLD:
+            print("Isi gambar sama — file hanya di-encode ulang / di-resize.")
+            re_encoded = True
+        else:
+            print("Hasil: DIPALSUKAN — isi gambar sudah berubah "
+                  "setelah ditandatangani")
+            raise SystemExit(1)
+    else:
+        print("Hasil: DIPALSUKAN — gambar sudah diubah setelah ditandatangani "
+              "(SHA-256 tidak cocok)")
+        raise SystemExit(1)
 
     hexes = dominant_hexes(image_path)
     photo_rgb = tuple(dominant_rgb_hex(h) for h in hexes)
@@ -132,12 +177,23 @@ def main() -> None:
     if not result["consistent"]:
         failed = [k for k, v in result["detail"].items() if v == "null"]
         print("Field yang tidak cocok:", ", ".join(failed))
-        print("Hasil: MERAGUKAN — tanda tangan valid, "
-              "tapi metadata tidak cocok dengan foto")
-        raise SystemExit(1)
+        # File yang di-encode ulang / di-resize bisa menggeser warna
+        # dominan sedikit (mis. slot ke-3 berubah dari R jadi G),
+        # padahal pHash sudah membuktikan isinya sama. Kalau yang
+        # gagal HANYA warna, itu peringatan — bukan bukti palsu.
+        # Kalau field lain (cuaca, device, tanggal, jam) yang gagal,
+        # tetap MERAGUKAN.
+        if re_encoded and failed and all(f.startswith("hex_") for f in failed):
+            print("Peringatan: warna dominan bergeser karena re-encode/resize, "
+                  "tapi pHash membuktikan isi gambar sama.")
+        else:
+            print("Hasil: MERAGUKAN — tanda tangan valid, "
+                  "tapi metadata tidak cocok dengan foto")
+            raise SystemExit(1)
 
-    print("Hasil: ASLI / TERVERIFIKASI — hash cocok, tanda tangan valid, "
-          "dan metadata cocok dengan foto")
+    note = " (file di-encode ulang, isi sama)" if re_encoded else ""
+    print(f"Hasil: ASLI / TERVERIFIKASI{note} — tanda tangan valid, "
+          "isi cocok, dan metadata cocok dengan foto")
     raise SystemExit(0)
 
 

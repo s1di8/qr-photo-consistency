@@ -3,6 +3,9 @@
 Cara pakai:
     python3 verify_image.py --image foto.jpg --qr "RMX750|#947421|#AADEE0|#423B15|R0|CLR|07122026|1030"
 
+    # Langsung dari URL tujuan (gambar di-download dulu, lalu dicek):
+    python3 verify_image.py --url https://contoh.com/foto.jpg --qr "..."
+
     # QR dari file teks:
     python3 verify_image.py --image foto.jpg --qr-file foto.qr.txt
 
@@ -32,13 +35,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
+from image_hash import download_image
 from make_qr import dominant_hexes
 from validator_qr import NULL, check_qr_photo, dominant_rgb_hex, read_exif_from_path
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Verifikasi gambar + QR (V1)")
-    parser.add_argument("--image", required=True, help="Path gambar yang diupload")
+    parser.add_argument("--image", help="Path gambar yang diupload")
+    parser.add_argument("--url", help="URL gambar (langsung dicek dari URL tujuan)")
     parser.add_argument("--qr", help="Isi QR, 8 field dipisah |")
     parser.add_argument("--qr-file", help="File teks berisi isi QR")
     parser.add_argument("--weather", default="CLR", help="Kode cuaca di foto")
@@ -55,8 +60,14 @@ def main() -> None:
         qr_string = args.qr.strip()
     else:
         parser.error("Isi salah satu: --qr atau --qr-file")
+    if bool(args.image) == bool(args.url):
+        parser.error("Isi salah satu: --image atau --url")
 
-    image_path = Path(args.image)
+    if args.url:
+        print(f"Download gambar dari: {args.url}")
+        image_path = download_image(args.url)
+    else:
+        image_path = Path(args.image)
     if not image_path.exists():
         parser.error(f"Gambar tidak ditemukan: {image_path}")
 

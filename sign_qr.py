@@ -1,14 +1,21 @@
 """Buat QR V2 yang ditandatangani (Ed25519) untuk sebuah gambar.
 
-Format V2:
-    V2|<payload V1>|<sha256 gambar>|<tanda tangan base64url>
+Format V2 (V2.1, sejak perbaikan hash):
+    V2|<payload V1>|<sha256 gambar>|<phash gambar>|<tanda tangan base64url>
 
     payload V1 = <device>|<hex_1>|<hex_2>|<hex_3>|<R1/R0>|<weather>|<DDMMYYYY>|<HHMM>
-    yang ditandatangani = "<payload V1>|<sha256 gambar>"
+    yang ditandatangani = "<payload V1>|<sha256>|<phash>"
+
+Dua hash dipakai bersama:
+- SHA-256: byte file persis. Cocok = file tidak berubah sama sekali.
+- pHash (64-bit, lihat image_hash.py): isi gambar. Tahan re-encode
+  (JPEG quality 70) dan resize 50% (jarak 0 pada gambar tes), tapi
+  flip / crop / edit besar jaraknya 18-34. Verifikasi menganggap
+  isi sama kalau jarak Hamming pHash <= 8.
 
 Kenapa ditandatangani? QR V1 adalah teks biasa — siapa pun bisa membuat
 QR yang cocok dengan foto yang sudah diedit AI. Di V2, gambar yang
-diubah satu piksel saja membuat hash-nya berubah, dan tanda tangan
+diubah isinya membuat hash-nya berubah, dan tanda tangan
 tidak lagi cocok. Tanpa kunci pribadi, QR yang dipalsukan tidak bisa
 lolos verifikasi.
 
@@ -33,12 +40,12 @@ from __future__ import annotations
 
 import argparse
 import base64
-import hashlib
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
+from image_hash import phash_file, sha256_file
 from make_qr import dominant_hexes
 from validator_qr import build_qr
 
@@ -101,12 +108,14 @@ def main() -> None:
     v1 = build_qr(args.device, hexes, road, args.weather, args.date, args.time)
     print("Payload V1:", v1)
 
-    image_hash = hashlib.sha256(image_path.read_bytes()).hexdigest()
+    image_hash = sha256_file(image_path)
     print("SHA-256 gambar:", image_hash)
+    perceptual_hash = phash_file(image_path)
+    print("pHash gambar:", perceptual_hash)
 
-    message = f"{v1}|{image_hash}".encode("utf-8")
+    message = f"{v1}|{image_hash}|{perceptual_hash}".encode("utf-8")
     signature = b64url_encode(key.sign(message))
-    v2 = f"V2|{v1}|{image_hash}|{signature}"
+    v2 = f"V2|{v1}|{image_hash}|{perceptual_hash}|{signature}"
     print("QR V2:", v2)
 
     Path(args.qr_file).write_text(v2)
