@@ -1,0 +1,82 @@
+# QR untuk Setiap Gambar yang Diupload
+
+Tujuan panduan ini: setiap gambar yang diupload disertai QR, supaya
+langsung kelihatan QR itu cocok dengan gambarnya (asli) atau tidak
+cocok (meragukan).
+
+## Idenya, singkat
+
+Gambar dan latarnya beda-beda, hasilnya juga beda. QR menyimpan
+metadata gambar itu — device, 3 warna dominan, jalan ada/tidak,
+cuaca, tanggal, jam — dalam format V1:
+
+```
+<device>|<hex_1>|<hex_2>|<hex_3>|<R1/R0>|<weather>|<DDMMYYYY>|<HHMM>
+```
+
+Contoh, gambar panen padi:
+```
+RMX750|#947421|#AADEE0|#423B15|R0|CLR|07122026|1030
+```
+Artinya: device RMX750, warna emas (O), biru (B), coklat gelap (R),
+tidak ada jalan (R0), cuaca cerah (CLR), 07-12-2026 jam 10:30.
+
+## Alur upload
+
+1. **Buat QR saat gambar dibuat / diupload**
+   ```bash
+   python3 make_qr.py --image foto.jpg --device RMX750 \
+       --date 07122026 --time 1030 --weather CLR \
+       --road false --tod DAY_AM --output foto.qr.png
+   ```
+   Simpan QR itu bersama gambarnya. Isi QR-nya juga bisa disimpan
+   sebagai `foto.qr.txt` supaya gampang dibaca mesin.
+
+2. **Cek saat gambar diterima / diupload ulang**
+   ```bash
+   python3 verify_image.py --image foto.jpg \
+       --qr "RMX750|#947421|#AADEE0|#423B15|R0|CLR|07122026|1030"
+   ```
+
+3. **Baca hasilnya**
+
+   | Label | Arti | Kesimpulan |
+   |---|---|---|
+   | `CONSISTENT` | Semua field QR cocok dengan gambar | **ASLI / COCOK** |
+   | `DATA_ANOMALY` | Ada field yang `null` / tidak cocok | **MERAGUKAN** — cek field yang tercantum |
+   | `MALFORMED_FORMAT` | Jumlah field QR salah | **FORMAT QR SALAH** |
+
+   `verify_image.py` keluar dengan kode 0 kalau cocok, 1 kalau tidak,
+   jadi bisa dipakai sebagai gate di proses upload / CI.
+
+## Contoh palsu / tidak cocok
+
+Ubah satu field saja, misalnya cuaca di QR jadi `DRK` (gelap) padahal
+fotonya siang terang, atau warnanya diganti — hasilnya jadi
+`DATA_ANOMALY`, dan field yang gagal tercantum sebagai `null`.
+
+```bash
+# Contoh: QR yang sama, tapi cuaca dipalsukan jadi DRK
+python3 verify_image.py --image foto.jpg \
+    --qr "RMX750|#947421|#AADEE0|#423B15|R0|DRK|07122026|1030" \
+    --weather CLR --lighting BRIGHT --road false --tod DAY_AM
+# -> MERAGUKAN / TIDAK COCOK, weather: null
+```
+
+## Batasan — baca ini dulu
+
+Yang dicek di sini adalah **kecocokan logis** antara QR dan kondisi
+foto, bukan bukti forensik bahwa foto itu asli:
+
+- QR di format ini adalah teks biasa, tanpa tanda tangan digital.
+  Orang yang tahu formatnya bisa membuat QR yang cocok dengan foto
+  yang sudah diedit.
+- Validator tidak mendeteksi manipulasi gambar, gambar sintetis,
+  atau metadata yang dipalsukan.
+- Gambar lukisan / gambar tanpa EXIF tidak punya device, tanggal,
+  atau jam asli — nilai itu harus diisi manual sebagai contoh,
+  dan hasilnya hanya sebatas kecocokan contoh tersebut.
+
+Untuk bukti yang lebih kuat di versi berikutnya, yang dibutuhkan
+adalah tanda tangan kriptografi atas payload QR + hash gambar,
+bukan hanya kecocokan field.
