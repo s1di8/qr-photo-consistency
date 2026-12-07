@@ -2,6 +2,7 @@
 
 Run:  python3 test_simple.py
 """
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -23,6 +24,9 @@ class TestSimple(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp())
         self.img = self.tmp / "panen.jpg"
         self.img.write_bytes(HARVEST.read_bytes())
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_buat_lalu_cek_asli(self):
         r = run("buat.py", str(self.img), cwd=str(self.tmp))

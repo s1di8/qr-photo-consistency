@@ -2,8 +2,10 @@
 
 Run:  python3 test_qr_scan.py
 """
+import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -18,6 +20,15 @@ def run(*args):
 
 
 class TestQrScan(unittest.TestCase):
+    def setUp(self):
+        # Scratch files (e.g. the flipped image) go to a temp dir, never
+        # into the repo root: a shared file in the repo is state that
+        # leaks between runs and can be committed by accident.
+        self.tmp = Path(tempfile.mkdtemp())
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
     def test_decode_v1_qr_png(self):
         from qr_scan import decode_qr_image
         self.assertEqual(decode_qr_image(ROOT / "qr-harvest.png"), V1_QR)
@@ -46,16 +57,13 @@ class TestQrScan(unittest.TestCase):
 
     def test_verify_signed_qr_image_gambar_dipalsukan(self):
         from PIL import Image
-        flipped = ROOT / "__test_flipped.jpg"
+        flipped = self.tmp / "flipped.jpg"
         Image.open(HARVEST).transpose(Image.FLIP_LEFT_RIGHT).save(flipped)
-        try:
-            r = run("verify_signed.py", "--image", str(flipped),
-                    "--qr-image", str(ROOT / "qr-v2-harvest.png"),
-                    "--public-key", str(ROOT / "demo-public.pem"))
-            self.assertEqual(r.returncode, 1)
-            self.assertIn("FAKE", r.stdout)
-        finally:
-            flipped.unlink(missing_ok=True)
+        r = run("verify_signed.py", "--image", str(flipped),
+                "--qr-image", str(ROOT / "qr-v2-harvest.png"),
+                "--public-key", str(ROOT / "demo-public.pem"))
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("FAKE", r.stdout)
 
 
 if __name__ == "__main__":
