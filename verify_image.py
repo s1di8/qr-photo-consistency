@@ -6,6 +6,10 @@ Cara pakai:
     # Langsung dari URL tujuan (gambar di-download dulu, lalu dicek):
     python3 verify_image.py --url https://contoh.com/foto.jpg --qr "..."
 
+    # Tanpa --weather / --lighting / --road / --tod / --env, kondisi
+    # foto ditebak otomatis dari gambar (photo_analysis.py).
+    # Nilai yang diketik manual menang atas tebakan otomatis.
+
     # QR dari file teks:
     python3 verify_image.py --image foto.jpg --qr-file foto.qr.txt
 
@@ -37,6 +41,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from image_hash import download_image
 from make_qr import dominant_hexes
+from photo_analysis import auto_context
 from validator_qr import NULL, check_qr_photo, dominant_rgb_hex, read_exif_from_path
 
 
@@ -46,12 +51,11 @@ def main() -> None:
     parser.add_argument("--url", help="URL gambar (langsung dicek dari URL tujuan)")
     parser.add_argument("--qr", help="Isi QR, 8 field dipisah |")
     parser.add_argument("--qr-file", help="File teks berisi isi QR")
-    parser.add_argument("--weather", default="CLR", help="Kode cuaca di foto")
-    parser.add_argument("--lighting", default="BRIGHT", help="BRIGHT | DIM | DARK")
-    parser.add_argument("--road", default="false", choices=["true", "false"])
-    parser.add_argument("--tod", default="DAY_AM",
-                        help="DAY_AM | DAY_PM | NIGHT_PM | NIGHT_AM")
-    parser.add_argument("--env", default="OUTDOOR", choices=["INDOOR", "OUTDOOR"])
+    parser.add_argument("--weather", help="Kode cuaca di foto (otomatis kalau tidak diisi)")
+    parser.add_argument("--lighting", help="BRIGHT | DIM | DARK (otomatis kalau tidak diisi)")
+    parser.add_argument("--road", choices=["true", "false"], help="Ada jalan atau tidak (otomatis kalau tidak diisi)")
+    parser.add_argument("--tod", help="DAY_AM | DAY_PM | NIGHT_PM | NIGHT_AM (otomatis dari EXIF kalau tidak diisi)")
+    parser.add_argument("--env", choices=["INDOOR", "OUTDOOR"], help="Lingkungan (otomatis kalau tidak diisi)")
     args = parser.parse_args()
 
     if args.qr_file:
@@ -77,6 +81,25 @@ def main() -> None:
     print("Warna dominan:", hexes, "->", photo_rgb)
     print("QR:", qr_string)
 
+    ctx = auto_context(image_path, overrides={
+        "weather": args.weather,
+        "lighting": args.lighting,
+        "road": {"true": True, "false": False}.get(args.road) if args.road else None,
+        "time_of_day": args.tod,
+        "environment": args.env,
+    })
+    analysis = ctx["analysis"]
+    print("Analisis otomatis: lighting", analysis["lighting"],
+          f"({analysis['lighting_confidence']}), weather", analysis["weather"],
+          f"({analysis['weather_confidence']}), road", analysis["road"],
+          ", env", analysis["environment"], ", tod", analysis["time_of_day"])
+    weather = ctx["weather"] or "CLR"
+    lighting = ctx["lighting"] or "BRIGHT"
+    if ctx["weather"] is None:
+        print("Peringatan: cuaca tidak yakin, pakai CLR sebagai fallback.")
+    if ctx["time_of_day"] is None:
+        print("Catatan: jam tidak bisa ditebak dari gambar — cek jam dilewati.")
+
     # EXIF hanya dipakai untuk cross-check kalau memang ada di file.
     # Gambar tanpa EXIF (mis. lukisan / gambar download) tidak otomatis
     # gagal — device & tanggalnya jadi tidak terverifikasi, dan itu
@@ -92,11 +115,11 @@ def main() -> None:
     result = check_qr_photo(
         qr_raw=qr_string,
         photo_rgb=photo_rgb,
-        photo_weather=args.weather,
-        photo_lighting=args.lighting,
-        photo_road=(args.road == "true"),
-        photo_time_of_day=args.tod,
-        photo_environment=args.env,
+        photo_weather=weather,
+        photo_lighting=lighting,
+        photo_road=ctx["road"],
+        photo_time_of_day=ctx["time_of_day"],
+        photo_environment=ctx["environment"],
         photo_path=image_path if has_exif else None,
     )
 

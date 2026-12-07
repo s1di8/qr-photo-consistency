@@ -15,6 +15,10 @@ Cara pakai:
         --public-key public.pem --weather CLR --lighting BRIGHT \
         --road false --tod DAY_AM --env OUTDOOR
 
+    # Tanpa --weather / --lighting / --road / --tod / --env, kondisi
+    # foto ditebak otomatis dari gambar (photo_analysis.py).
+    # Nilai yang diketik manual menang atas tebakan otomatis.
+
 Yang dicek, berurutan:
     1. Format V2 benar atau tidak
     2. Tanda tangan Ed25519 valid dengan kunci publik atau tidak
@@ -52,6 +56,7 @@ from image_hash import (
     sha256_file,
 )
 from make_qr import dominant_hexes
+from photo_analysis import auto_context
 from validator_qr import check_qr_photo, dominant_rgb_hex, read_exif_from_path
 
 
@@ -85,11 +90,11 @@ def main() -> None:
     parser.add_argument("--qr", help="Isi QR V2")
     parser.add_argument("--qr-file", help="File teks berisi isi QR V2")
     parser.add_argument("--public-key", default="public.pem")
-    parser.add_argument("--weather", default="CLR")
-    parser.add_argument("--lighting", default="BRIGHT")
-    parser.add_argument("--road", default="false", choices=["true", "false"])
-    parser.add_argument("--tod", default="DAY_AM")
-    parser.add_argument("--env", default="OUTDOOR", choices=["INDOOR", "OUTDOOR"])
+    parser.add_argument("--weather", help="Kode cuaca (otomatis kalau tidak diisi)")
+    parser.add_argument("--lighting", help="BRIGHT | DIM | DARK (otomatis kalau tidak diisi)")
+    parser.add_argument("--road", choices=["true", "false"], help="Ada jalan atau tidak (otomatis kalau tidak diisi)")
+    parser.add_argument("--tod", help="DAY_AM | DAY_PM | NIGHT_PM | NIGHT_AM (otomatis dari EXIF kalau tidak diisi)")
+    parser.add_argument("--env", choices=["INDOOR", "OUTDOOR"], help="Lingkungan (otomatis kalau tidak diisi)")
     args = parser.parse_args()
 
     if args.qr_file:
@@ -162,14 +167,33 @@ def main() -> None:
         print("Peringatan: gambar ini tidak punya EXIF, "
               "device & tanggal tidak bisa diverifikasi dari file.")
 
+    ctx = auto_context(image_path, overrides={
+        "weather": args.weather,
+        "lighting": args.lighting,
+        "road": {"true": True, "false": False}.get(args.road) if args.road else None,
+        "time_of_day": args.tod,
+        "environment": args.env,
+    })
+    analysis = ctx["analysis"]
+    print("Analisis otomatis: lighting", analysis["lighting"],
+          f"({analysis['lighting_confidence']}), weather", analysis["weather"],
+          f"({analysis['weather_confidence']}), road", analysis["road"],
+          ", env", analysis["environment"], ", tod", analysis["time_of_day"])
+    weather = ctx["weather"] or "CLR"
+    lighting = ctx["lighting"] or "BRIGHT"
+    if ctx["weather"] is None:
+        print("Peringatan: cuaca tidak yakin, pakai CLR sebagai fallback.")
+    if ctx["time_of_day"] is None:
+        print("Catatan: jam tidak bisa ditebak dari gambar — cek jam dilewati.")
+
     result = check_qr_photo(
         qr_raw=v1,
         photo_rgb=photo_rgb,
-        photo_weather=args.weather,
-        photo_lighting=args.lighting,
-        photo_road=(args.road == "true"),
-        photo_time_of_day=args.tod,
-        photo_environment=args.env,
+        photo_weather=weather,
+        photo_lighting=lighting,
+        photo_road=ctx["road"],
+        photo_time_of_day=ctx["time_of_day"],
+        photo_environment=ctx["environment"],
         photo_path=image_path if has_exif else None,
     )
     print("Cek logis V1:", result["consistent"], result["label"])

@@ -21,6 +21,29 @@ RMX750|#947421|#AADEE0|#423B15|R0|CLR|07122026|1030
 Artinya: device RMX750, warna emas (O), biru (B), coklat gelap (R),
 tidak ada jalan (R0), cuaca cerah (CLR), 07-12-2026 jam 10:30.
 
+## Analisis foto otomatis (baru)
+
+Sejak update ini, cuaca, cahaya, jalan, lingkungan, device, dan jam
+tidak perlu lagi diketik manual — ditebak otomatis dari gambarnya
+(`photo_analysis.py`, Pillow + numpy, tanpa model ML):
+
+```bash
+# Tanpa flag manual sama sekali:
+python3 make_qr.py --image foto.jpg --output foto.qr.png
+python3 verify_image.py --image foto.jpg --qr "..."
+python3 verify_signed.py --image foto.jpg --qr-file qr-v2.txt --public-key public.pem
+```
+
+Yang ditebak: lighting (BRIGHT/DIM/DARK dari luminansi), weather
+(CLR/CLD/DRK dari langit), road (piksel abu-abu di bawah), environment
+(OUTDOOR kalau langit terdeteksi), device + jam (hanya dari EXIF).
+Nilai yang diketik manual menang atas tebakan otomatis.
+
+Aturan jujur: kalau tidak yakin, hasilnya `None` dan cek itu
+dilewati — bukan ditebak asal. Jam AM vs PM tidak bisa dibedakan
+dari gambar tanpa EXIF, jadi cek jam dilewati kalau tidak ada EXIF.
+Test-nya ada di `test_photo_analysis.py` (5 test).
+
 ## Alur upload
 
 1. **Buat QR saat gambar dibuat / diupload**

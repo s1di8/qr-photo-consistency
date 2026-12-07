@@ -23,10 +23,9 @@ Cara pakai:
     # Buat kunci (sekali saja, simpan kunci pribadi baik-baik!)
     python3 sign_qr.py --gen-keys
 
-    # Tandatangani gambar panen padi (contoh)
+    # Tandatangani gambar panen padi (cuaca, jalan, device, tanggal
+    # ditebak otomatis dari gambar / EXIF; nilai manual menang)
     python3 sign_qr.py --image ~/workspace/user/files/1000907693_0_9tih.jpg \
-        --device RMX750 --date 07122026 --time 1030 --weather CLR \
-        --road false \
         --private-key private.pem --output qr-v2-harvest.png --qr-file qr-v2-harvest.txt
 
 Install:
@@ -47,6 +46,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from image_hash import phash_file, sha256_file
 from make_qr import dominant_hexes
+from photo_analysis import auto_context
 from validator_qr import build_qr
 
 
@@ -80,11 +80,11 @@ def main() -> None:
     parser.add_argument("--gen-keys", action="store_true",
                         help="Buat private.pem + public.pem lalu keluar")
     parser.add_argument("--image", help="Path gambar (JPG/PNG)")
-    parser.add_argument("--device", default="RMX750")
-    parser.add_argument("--date", default="07122026", help="DDMMYYYY")
-    parser.add_argument("--time", default="1030", help="HHMM")
-    parser.add_argument("--weather", default="CLR")
-    parser.add_argument("--road", default="false", choices=["true", "false"])
+    parser.add_argument("--device", help="Kode device (otomatis dari EXIF kalau tidak diisi)")
+    parser.add_argument("--date", help="DDMMYYYY (otomatis dari EXIF kalau tidak diisi)")
+    parser.add_argument("--time", help="HHMM (otomatis dari EXIF kalau tidak diisi)")
+    parser.add_argument("--weather", help="Kode cuaca (otomatis dari analisis foto kalau tidak diisi)")
+    parser.add_argument("--road", choices=["true", "false"], help="Ada jalan atau tidak (otomatis kalau tidak diisi)")
     parser.add_argument("--private-key", default="private.pem")
     parser.add_argument("--output", default="qr-v2.png", help="Path PNG QR yang dibuat")
     parser.add_argument("--qr-file", default="qr-v2.txt", help="Path teks isi QR")
@@ -102,10 +102,38 @@ def main() -> None:
 
     key = load_or_gen_private_key(Path(args.private_key))
 
+    ctx = auto_context(image_path, overrides={
+        "device_code": args.device,
+        "weather": args.weather,
+        "road": {"true": True, "false": False}.get(args.road) if args.road else None,
+    })
+    analysis = ctx["analysis"]
+    print("Analisis otomatis: lighting", analysis["lighting"],
+          ", weather", analysis["weather"], ", road", analysis["road"],
+          ", device", analysis["device_code"])
+    device = ctx["device_code"] or "RMX750"
+    weather = ctx["weather"] or "CLR"
+    road_flag = ctx["road"]
+
+    from datetime import datetime
+
+    date_str, time_str = args.date, args.time
+    captured = (analysis.get("exif") or {}).get("captured_at")
+    if (not date_str or not time_str) and captured:
+        try:
+            dt = datetime.strptime(str(captured).strip(), "%Y:%m:%d %H:%M:%S")
+            date_str = date_str or dt.strftime("%d%m%Y")
+            time_str = time_str or dt.strftime("%H%M")
+        except ValueError:
+            pass
+    now = datetime.now()
+    date_str = date_str or now.strftime("%d%m%Y")
+    time_str = time_str or now.strftime("%H%M")
+
     hexes = dominant_hexes(image_path)
     print("Warna dominan:", hexes)
-    road = "R1" if args.road == "true" else "R0"
-    v1 = build_qr(args.device, hexes, road, args.weather, args.date, args.time)
+    road = "R1" if road_flag else "R0"
+    v1 = build_qr(device, hexes, road, weather, date_str, time_str)
     print("Payload V1:", v1)
 
     image_hash = sha256_file(image_path)

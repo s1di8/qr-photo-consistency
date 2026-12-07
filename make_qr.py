@@ -3,10 +3,14 @@
 Format payload (8 field, dipisah "|"):
     <device_code>|<hex_1>|<hex_2>|<hex_3>|<R1/R0>|<weather>|<DDMMYYYY>|<HHMM>
 
-Contoh untuk gambar panen padi di pesan chat:
+Contoh untuk gambar panen padi di pesan chat (cuaca, cahaya, jalan,
+lingkungan, dan device ditebak otomatis dari gambar / EXIF):
     python3 make_qr.py --image ~/workspace/user/files/1000907693_0_9tih.jpg \
-        --device RMX750 --date 07122026 --time 1030 --weather CLR \
-        --road false --tod DAY_AM --output qr-harvest.png
+        --output qr-harvest.png
+
+    # Nilai manual menang atas tebakan otomatis:
+    python3 make_qr.py --image foto.jpg --device RMX750 \
+        --date 07122026 --time 1030 --weather CLR --road false --tod DAY_AM
 
 Script ini:
 1. Analisis 3 warna dominan dari gambar (quantize, lalu klasifikasi
@@ -33,6 +37,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from PIL import Image
 
+from photo_analysis import auto_context
 from validator_qr import build_qr, check_qr_photo, dominant_rgb_hex
 
 
@@ -69,15 +74,14 @@ def dominant_hexes(image_path: Path, count: int = 3) -> list[str]:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Buat QR V1 untuk sebuah gambar")
     parser.add_argument("--image", required=True, help="Path gambar (JPG/PNG)")
-    parser.add_argument("--device", default="RMX750", help="Kode device, mis. RMX750")
-    parser.add_argument("--date", default="07122026", help="DDMMYYYY, mis. 07122026")
-    parser.add_argument("--time", default="1030", help="HHMM, mis. 1030")
-    parser.add_argument("--weather", default="CLR", help="Kode cuaca, mis. CLR")
-    parser.add_argument("--lighting", default="BRIGHT", help="BRIGHT | DIM | DARK")
-    parser.add_argument("--road", default="false", choices=["true", "false"])
-    parser.add_argument("--tod", default="DAY_AM",
-                        help="DAY_AM | DAY_PM | NIGHT_PM | NIGHT_AM")
-    parser.add_argument("--env", default="OUTDOOR", choices=["INDOOR", "OUTDOOR"])
+    parser.add_argument("--device", help="Kode device, mis. RMX750 (otomatis dari EXIF kalau tidak diisi)")
+    parser.add_argument("--date", help="DDMMYYYY, mis. 07122026 (otomatis dari EXIF kalau tidak diisi)")
+    parser.add_argument("--time", help="HHMM, mis. 1030 (otomatis dari EXIF kalau tidak diisi)")
+    parser.add_argument("--weather", help="Kode cuaca, mis. CLR (otomatis dari analisis foto kalau tidak diisi)")
+    parser.add_argument("--lighting", help="BRIGHT | DIM | DARK (otomatis kalau tidak diisi)")
+    parser.add_argument("--road", choices=["true", "false"], help="Ada jalan atau tidak (otomatis kalau tidak diisi)")
+    parser.add_argument("--tod", help="DAY_AM | DAY_PM | NIGHT_PM | NIGHT_AM (otomatis dari EXIF kalau tidak diisi)")
+    parser.add_argument("--env", choices=["INDOOR", "OUTDOOR"], help="Lingkungan (otomatis kalau tidak diisi)")
     parser.add_argument("--output", default="qr.png", help="Path PNG QR yang dibuat")
     args = parser.parse_args()
 
@@ -85,24 +89,70 @@ def main() -> None:
     if not image_path.exists():
         parser.error(f"Gambar tidak ditemukan: {image_path}")
 
+    ctx = auto_context(image_path, overrides={
+        "device_code": args.device,
+        "weather": args.weather,
+        "lighting": args.lighting,
+        "road": {"true": True, "false": False}.get(args.road) if args.road else None,
+        "time_of_day": args.tod,
+        "environment": args.env,
+    })
+    analysis = ctx["analysis"]
+    print("Analisis otomatis: lighting", analysis["lighting"],
+          f"({analysis['lighting_confidence']}), weather", analysis["weather"],
+          f"({analysis['weather_confidence']}), road", analysis["road"],
+          ", env", analysis["environment"], ", tod", analysis["time_of_day"],
+          ", device", analysis["device_code"])
+    if analysis["road"] is None:
+        print("Peringatan: jalan tidak yakin terdeteksi, QR ditulis R0 "
+              "dan cek jalan dilewati.")
+    if analysis["weather"] is None:
+        print("Peringatan: cuaca tidak yakin, pakai CLR sebagai fallback.")
+    if analysis["time_of_day"] is None:
+        print("Catatan: jam tidak bisa ditebak dari gambar — "
+              "cek jam tidak dilakukan (kecuali dari EXIF / --tod).")
+
+    device = ctx["device_code"] or "RMX750"
+    weather = ctx["weather"] or "CLR"
+    lighting = ctx["lighting"] or "BRIGHT"
+    road_flag = ctx["road"]  # boleh None -> cek jalan dilewati
+    tod = ctx["time_of_day"]
+    env = ctx["environment"]
+
+    # Tanggal & jam: dari EXIF kalau ada, kalau tidak dari argumen / hari ini
+    from datetime import datetime
+
+    date_str, time_str = args.date, args.time
+    exif = analysis.get("exif") or {}
+    captured = exif.get("captured_at")
+    if (not date_str or not time_str) and captured:
+        try:
+            dt = datetime.strptime(str(captured).strip(), "%Y:%m:%d %H:%M:%S")
+            date_str = date_str or dt.strftime("%d%m%Y")
+            time_str = time_str or dt.strftime("%H%M")
+        except ValueError:
+            pass
+    now = datetime.now()
+    date_str = date_str or now.strftime("%d%m%Y")
+    time_str = time_str or now.strftime("%H%M")
+
     hexes = dominant_hexes(image_path)
     print("Warna dominan:", hexes,
           "->", [dominant_rgb_hex(h) for h in hexes])
 
-    road = "R1" if args.road == "true" else "R0"
-    qr_string = build_qr(args.device, hexes, road, args.weather,
-                         args.date, args.time)
+    road = "R1" if road_flag else "R0"
+    qr_string = build_qr(device, hexes, road, weather, date_str, time_str)
     print("QR payload:", qr_string)
 
     photo_rgb = tuple(dominant_rgb_hex(h) for h in hexes)
     result = check_qr_photo(
         qr_raw=qr_string,
         photo_rgb=photo_rgb,
-        photo_weather=args.weather,
-        photo_lighting=args.lighting,
-        photo_road=(args.road == "true"),
-        photo_time_of_day=args.tod,
-        photo_environment=args.env,
+        photo_weather=weather,
+        photo_lighting=lighting,
+        photo_road=road_flag,
+        photo_time_of_day=tod,
+        photo_environment=env,
     )
     print("Validasi:", result["consistent"], result["label"])
     print("Detail:", result["detail"])
