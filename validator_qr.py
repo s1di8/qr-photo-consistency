@@ -27,7 +27,7 @@ HEX_COUNT = 3
 
 # ---------------------------------------------------------------- Reference data
 DEVICE_MAP = {
-    # Mobile devices (HP): pakai kode model langsung yang umum dikenal
+    # Mobile devices (Phones): direct model codes for instant readability
     "RMX750": {
         "type": "MOBILE",
         "model": "Realme X7 5G (RMX750)",
@@ -58,28 +58,28 @@ DEVICE_MAP = {
         "processor": "Snapdragon 7s Gen 2",
         "exif_keywords": ("2312dra50", "redmi note 13 pro"),
     },
-    # PC / Laptop: langsung pakai kode otak (CPU/SoC) biar langsung kebaca
+    # PC / Laptop: direct processor/SoC codes
     "I5-12400F": {
         "type": "PC",
-        "model": "PC Mid-Range",
+        "model": "Mid-Range Desktop PC",
         "processor": "Intel Core i5-12400F + NVIDIA RTX 3060",
         "exif_keywords": (),
     },
     "I7-13700K": {
         "type": "PC",
-        "model": "PC Workstation",
+        "model": "Workstation Desktop PC",
         "processor": "Intel Core i7-13700K + NVIDIA RTX 4070",
         "exif_keywords": (),
     },
     "R5-5600": {
         "type": "PC",
-        "model": "PC Ryzen Mainstream",
+        "model": "Mainstream Ryzen PC",
         "processor": "AMD Ryzen 5 5600 + Radeon RX 6600",
         "exif_keywords": (),
     },
     "R7-7800X3D": {
         "type": "PC",
-        "model": "PC High-End",
+        "model": "High-End Gaming/Workstation PC",
         "processor": "AMD Ryzen 7 7800X3D + NVIDIA RTX 4080",
         "exif_keywords": (),
     },
@@ -93,26 +93,26 @@ DEVICE_MAP = {
 
 WEATHER_MAP = {
     # Bright / sunny
-    "CLR": "Cerah",
-    "RNH": "Hujan tapi panas (hujan ada cahaya matahari)",
+    "CLR": "Clear",
+    "RNH": "Sunshower (Rain with sunlight)",
     # Cloudy & atmospheric
-    "CLD": "Berawan",
-    "OVC": "Mendung tebal",
-    "FG": "Kabut",
-    "DS": "Badai debu (Dust storm)",
+    "CLD": "Cloudy",
+    "OVC": "Overcast",
+    "FG": "Foggy",
+    "DS": "Dust storm",
     # Rain & extreme
-    "DRZ": "Gerimis",
-    "RN": "Hujan",
-    "RNW": "Hujan angin",
-    "RNS": "Hujan badai",
-    "RNSW": "Hujan salju",
-    "RNF": "Hujan banjir",
-    # Dark / indoor (opsional tetap disimpan untuk indoor exemption)
-    "DRK": "Gelap / Malam",
-    "DRKR": "Gelap dalam ruangan (Indoor)",
+    "DRZ": "Drizzle",
+    "RN": "Rain",
+    "RNW": "Windy rain",
+    "RNS": "Storm rain",
+    "RNSW": "Snow rain",
+    "RNF": "Flood rain",
+    # Dark / indoor (retained for indoor exemption)
+    "DRK": "Dark / Night",
+    "DRKR": "Dark indoor (Room)",
 }
 
-# Weather codes compatible with bright lighting (termasuk hujan panas / sunshower)
+# Weather codes compatible with bright lighting (including sunshower)
 BRIGHT_WEATHER = {"CLR", "RNH"}
 # Weather codes unlikely under bright glare
 DARK_OR_DIM_WEATHER = {
@@ -127,10 +127,10 @@ NIGHT_ONLY_WEATHER = {"DRK"}
 
 # Hour ranges combining DAY/NIGHT with AM/PM (inclusive, 24-hour clock)
 TIME_OF_DAY_RANGES = {
-    "DAY_AM": (6, 11),     # 06:00 AM - 11:59 AM (Pagi)
-    "DAY_PM": (12, 17),    # 12:00 PM - 05:59 PM (Siang - Sore)
-    "NIGHT_PM": (18, 23),  # 06:00 PM - 11:59 PM (Malam)
-    "NIGHT_AM": (0, 5),    # 12:00 AM - 05:59 AM (Dini hari)
+    "DAY_AM": (6, 11),     # 06:00 AM - 11:59 AM (Morning)
+    "DAY_PM": (12, 17),    # 12:00 PM - 05:59 PM (Afternoon)
+    "NIGHT_PM": (18, 23),  # 06:00 PM - 11:59 PM (Evening / Night)
+    "NIGHT_AM": (0, 5),    # 12:00 AM - 05:59 AM (Late night / Early morning)
 }
 
 ROAD_FLAG = {"R1": True, "R0": False}
@@ -236,11 +236,11 @@ def extract_photo_exif(photo_path: str | Path) -> dict:
     Requires Pillow (`pip install pillow`).
     """
     if not HAS_PIL:
-        raise RuntimeError("Pillow belum terinstall. Jalankan: pip install pillow")
+        raise RuntimeError("Pillow is not installed. Run: pip install pillow")
 
     path = Path(photo_path)
     if not path.is_file():
-        raise FileNotFoundError(f"File foto tidak ditemukan: {path}")
+        raise FileNotFoundError(f"Photo file not found: {path}")
 
     with Image.open(path) as img:
         raw_exif = img.getexif()
@@ -268,12 +268,66 @@ def extract_photo_exif(photo_path: str | Path) -> dict:
     }
 
 
+def analyze_photo_visuals(photo_path: str | Path, top_k: int = HEX_COUNT) -> dict:
+    """
+    Automatically analyze an image file to extract:
+    - top_k dominant color codes (K/W/X/O/Y/R/G/B)
+    - lighting condition ("BRIGHT" | "DIM" | "DARK") from average luminance
+    """
+    if not HAS_PIL:
+        raise RuntimeError("Pillow is not installed. Run: pip install pillow")
+
+    path = Path(photo_path)
+    if not path.is_file():
+        raise FileNotFoundError(f"Photo file not found: {path}")
+
+    with Image.open(path) as img:
+        # Downscale image for fast processing and extract dominant color palette
+        rgb_img = img.convert("RGB").resize((128, 128))
+        pixels = list(rgb_img.getdata())
+
+        # Compute average brightness (0..255) to classify BRIGHT / DIM / DARK
+        avg_luma = sum(0.299 * r + 0.587 * g + 0.114 * b for r, g, b in pixels) / len(pixels)
+        if avg_luma >= 145:
+            lighting = "BRIGHT"
+        elif avg_luma >= 65:
+            lighting = "DIM"
+        else:
+            lighting = "DARK"
+
+        # Quantize colors into 12 main clusters and map to dominant color codes
+        quantized = rgb_img.quantize(colors=12, method=Image.Quantize.MEDIANCUT).convert("RGB")
+        color_counts = Counter(quantized.getdata())
+
+        dominant_codes: list[str] = []
+        for (r, g, b), _count in color_counts.most_common():
+            hex_code = f"#{r:02X}{g:02X}{b:02X}"
+            dom = dominant_rgb_hex(hex_code)
+            if dom != NULL and dom not in dominant_codes:
+                dominant_codes.append(dom)
+            if len(dominant_codes) == top_k:
+                break
+
+        # Pad with the top dominant color if the image has very low color variance
+        if dominant_codes:
+            while len(dominant_codes) < top_k:
+                dominant_codes.append(dominant_codes[0])
+        else:
+            dominant_codes = ["X"] * top_k
+
+    return {
+        "dominant_rgb": tuple(dominant_codes),
+        "lighting": lighting,
+        "avg_luminance": round(avg_luma, 1),
+    }
+
+
 # --------------------------------------------------------------- Main function
 def check_qr_photo(
     qr_raw: str,
-    photo_rgb: tuple[str, ...] | list[str],
-    photo_weather: str,
-    photo_lighting: str = "BRIGHT",
+    photo_rgb: tuple[str, ...] | list[str] | None = None,
+    photo_weather: str = "CLR",
+    photo_lighting: str | None = None,
     photo_road: bool | None = None,
     photo_time_of_day: str | None = None,
     photo_path: str | Path | None = None,
@@ -281,15 +335,29 @@ def check_qr_photo(
 ) -> dict:
     """
     photo_rgb              : HEX_COUNT dominant photo color codes in any order,
-                             e.g. ("K", "O", "X")
+                             e.g. ("K", "O", "X"). If None and photo_path is provided,
+                             automatically extracted from image pixels.
     photo_weather          : weather code from photo analysis, e.g. "DRK"
-    photo_lighting         : "BRIGHT" | "DIM" | "DARK"
+    photo_lighting         : "BRIGHT" | "DIM" | "DARK" (auto-detected if None & photo_path is given)
     photo_road             : True/False if road presence is known, None to skip check
     photo_time_of_day      : "DAY_AM" | "DAY_PM" | "NIGHT_PM" | "NIGHT_AM"
                              (None to skip time-of-day check)
-    photo_path             : optional path to image file for automatic EXIF check
+    photo_path             : optional path to image file for automatic EXIF & visual check
     exif_tolerance_minutes : allowed time diff (minutes) between QR and photo EXIF
     """
+    # 0. Optional auto EXIF & visual extraction from actual photo file
+    exif_data = extract_photo_exif(photo_path) if photo_path is not None else None
+    visual_data = analyze_photo_visuals(photo_path) if photo_path is not None else None
+
+    if photo_rgb is None:
+        if visual_data is not None:
+            photo_rgb = visual_data["dominant_rgb"]
+        else:
+            raise ValueError("photo_rgb is required when photo_path is not provided")
+
+    if photo_lighting is None:
+        photo_lighting = visual_data["lighting"] if visual_data is not None else "BRIGHT"
+
     if len(photo_rgb) != HEX_COUNT:
         raise ValueError(f"photo_rgb must contain {HEX_COUNT} color codes")
 
@@ -307,10 +375,7 @@ def check_qr_photo(
     hex_list = parts[1:1 + HEX_COUNT]
     road, weather, date_str, ts = parts[1 + HEX_COUNT:]
 
-    # 0. Optional auto EXIF extraction from actual photo file
-    exif_data = extract_photo_exif(photo_path) if photo_path is not None else None
-
-    # 1. Device (Kode langsung: model HP atau jenis otak PC + auto EXIF check)
+    # 1. Device (Direct codes: mobile model or PC processor + auto EXIF check)
     if device_code in DEVICE_MAP:
         device = device_code
         device_info = DEVICE_MAP[device_code]
@@ -320,7 +385,7 @@ def check_qr_photo(
             keywords = device_info.get("exif_keywords", ())
             if not exif_data["has_exif"] or not any(kw in cam_lower for kw in keywords):
                 device = NULL
-                device_info = f"EXIF mismatch (foto: {exif_data['camera_model'] or 'No EXIF'})"
+                device_info = f"EXIF mismatch (photo: {exif_data['camera_model'] or 'No EXIF'})"
     else:
         device = NULL
         device_info = "Device not found"
@@ -375,7 +440,7 @@ def check_qr_photo(
         elif tod_up in {"DAY_AM", "DAY_PM"} and weather_out in NIGHT_ONLY_WEATHER:
             weather_out = NULL
 
-    # 6b. Auto EXIF Date & Timestamp cross-check (jika photo_path diberikan)
+    # 6b. Auto EXIF Date & Timestamp cross-check (when photo_path is provided)
     if exif_data is not None and date_out != NULL and ts_out != NULL:
         captured_at = exif_data["captured_at"]
         if captured_at is None:
@@ -408,6 +473,8 @@ def check_qr_photo(
         "label": label,
         "detail": detail,
     }
+    if visual_data is not None:
+        result["photo_auto_visuals"] = visual_data
     if exif_data is not None:
         result["exif_checked"] = {
             "has_exif": exif_data["has_exif"],
@@ -419,7 +486,7 @@ def check_qr_photo(
 
 # ------------------------------------------------------------------ Quick Test
 if __name__ == "__main__":
-    # Contoh 1: Semua konsisten (HP Realme RMX750, pagi cerah jam 10:45 AM di jalan raya)
+    # Example 1: Consistent (Realme RMX750, clear morning 10:45 AM on a road)
     qr_valid = build_qr(
         device_code="RMX750",
         hexes=["#1A1A1A", "#FFA500", "#808080"],  # K, O, X
@@ -438,14 +505,14 @@ if __name__ == "__main__":
     )
     print("Test 1 (Valid RMX750 DAY_AM):", res_1)
 
-    # Contoh 2: PC langsung kebaca otaknya (I7-13700K) + Indoor (DRKR)
+    # Example 2: PC with explicit CPU/GPU (I7-13700K) + Indoor (DRKR)
     qr_indoor = build_qr(
         device_code="I7-13700K",
         hexes=["#111111", "#EEEEEE", "#333333"],  # K, W, K
         road="R0",
         weather="DRKR",
         date_str="07122026",
-        ts="1430",  # 02:30 PM tapi indoor gelap
+        ts="1430",  # 02:30 PM, exempt due to indoor dark room
     )
     res_2 = check_qr_photo(
         qr_raw=qr_indoor,
@@ -453,11 +520,11 @@ if __name__ == "__main__":
         photo_weather="DRKR",
         photo_lighting="DARK",
         photo_road=False,
-        photo_time_of_day="NIGHT_PM",  # Diabaikan karena DRKR ada di INDOOR_WEATHER
+        photo_time_of_day="NIGHT_PM",  # Exempt because DRKR is in INDOOR_WEATHER
     )
     print("Test 2 (PC I7-13700K Indoor):", res_2)
 
-    # Contoh 3: Tidak konsisten (Foto DAY_AM, tapi QR jam 02:15 PM / 14:15)
+    # Example 3: Inconsistent (Photo is DAY_AM, but QR timestamp is 02:15 PM / 14:15)
     qr_mismatch = build_qr(
         device_code="SM-S928",
         hexes=["#1A1A1A", "#FFA500", "#808080"],  # K, O, X
