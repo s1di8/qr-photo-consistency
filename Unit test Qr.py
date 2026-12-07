@@ -1,11 +1,11 @@
 ```python
 """
-Automated test suite untuk qr_validator.py
-Mencakup:
-1. Validasi dasar (HP & PC, warna dominan, road flag, cuaca Timur Tengah DS & Hujan Panas RNH)
-2. Validasi waktu lengkap (DAY_AM, DAY_PM, NIGHT_PM, NIGHT_AM) & indoor exemption
-3. Error handling ("Device not found", format rusak, input tidak valid)
-4. Simulasi auto-EXIF dari file foto JPEG (EXIF cocok, kamera beda/spoof, tanpa EXIF, jam beda)
+Automated unit test suite for qr_validator.py / validator_qr.py.
+Covers:
+1. Core validation (Mobile & PC, dominant colors, road flag, Middle East dust storm DS & sunshower RNH)
+2. Full time-of-day validation (DAY_AM, DAY_PM, NIGHT_PM, NIGHT_AM) & indoor exemption
+3. Error handling ("Device not found", malformed format, invalid inputs)
+4. Auto-EXIF & auto-visual simulation from JPEG files (matching EXIF, spoofed device, missing EXIF, time drift)
 """
 from __future__ import annotations
 
@@ -13,13 +13,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from qr_validator import (
-    HAS_PIL,
-    NULL,
-    build_qr,
-    check_qr_photo,
-    dominant_rgb_hex,
-)
+try:
+    from validator_qr import HAS_PIL, NULL, build_qr, check_qr_photo
+except ImportError:
+    from qr_validator import HAS_PIL, NULL, build_qr, check_qr_photo
 
 if HAS_PIL:
     from PIL import Image
@@ -32,12 +29,12 @@ def create_dummy_jpeg_with_exif(
     model: str | None = None,
     dt_str: str | None = None,
 ) -> Path:
-    """Membuat file JPEG sementara dengan atau tanpa tag EXIF tertentu."""
+    """Create a temporary JPEG file with optional EXIF metadata tags."""
     img_path = folder / filename
     img = Image.new("RGB", (64, 64), color=(120, 120, 120))
     exif = img.getexif()
 
-    # Tag EXIF standar: 271 = Make, 272 = Model, 36867 = DateTimeOriginal
+    # Standard EXIF tags: 271 = Make, 272 = Model, 36867 = DateTimeOriginal
     if make is not None:
         exif[271] = make
     if model is not None:
@@ -51,7 +48,7 @@ def create_dummy_jpeg_with_exif(
 
 class TestQRPhotoValidator(unittest.TestCase):
     def test_01_valid_mobile_day_am_and_sunshower(self):
-        """Test HP RMX750 pagi hari (DAY_AM) kondisi hujan panas (RNH) di jalan raya."""
+        """Test mobile RMX750 in the morning (DAY_AM) with sunshower (RNH) on a road."""
         qr = build_qr(
             device_code="RMX750",
             hexes=["#101010", "#FFA500", "#7D7D7D"],  # K, O, X
@@ -74,7 +71,7 @@ class TestQRPhotoValidator(unittest.TestCase):
         self.assertIn("Dimensity 800U", res["detail"]["device_info"]["processor"])
 
     def test_02_valid_pc_middle_east_dust_storm(self):
-        """Test PC otak R7-7800X3D kondisi badai debu Timur Tengah (DS) sore hari (DAY_PM)."""
+        """Test PC R7-7800X3D during a Middle East dust storm (DS) in the afternoon (DAY_PM)."""
         qr = build_qr(
             device_code="R7-7800X3D",
             hexes=["#FF8C00", "#FFD700", "#808080"],  # O, Y, X
@@ -96,7 +93,7 @@ class TestQRPhotoValidator(unittest.TestCase):
         self.assertIn("Ryzen 7 7800X3D", res["detail"]["device_info"]["processor"])
 
     def test_03_device_not_found(self):
-        """Test jika kode HP atau otak PC tidak terdaftar -> 'Device not found'."""
+        """Test unregistered mobile/PC code returns 'Device not found'."""
         qr = build_qr(
             device_code="NOKIA-3310",
             hexes=["#000000", "#FFFFFF", "#808080"],
@@ -118,14 +115,14 @@ class TestQRPhotoValidator(unittest.TestCase):
         self.assertEqual(res["detail"]["device_info"], "Device not found")
 
     def test_04_am_pm_mismatch(self):
-        """Test ketidaksesuaian AM vs PM (Foto NIGHT_AM dini hari vs QR jam 22:15 PM)."""
+        """Test AM vs PM mismatch (Photo NIGHT_AM early morning vs QR 22:15 PM)."""
         qr = build_qr(
             device_code="IPH15PM",
             hexes=["#050505", "#FFFFFF", "#707070"],
             road="R1",
             weather="DRK",
             date_str="07122026",
-            ts="2215",  # Seharusnya NIGHT_PM, bukan NIGHT_AM
+            ts="2215",  # Should be NIGHT_PM, not NIGHT_AM
         )
         res = check_qr_photo(
             qr_raw=qr,
@@ -139,7 +136,7 @@ class TestQRPhotoValidator(unittest.TestCase):
         self.assertEqual(res["detail"]["timestamp"], NULL)
 
     def test_05_indoor_exemption(self):
-        """Test DRKR (Indoor gelap) tetap lolos meski jamnya siang hari (DAY_AM)."""
+        """Test DRKR (Dark indoor) bypasses outdoor time-of-day window constraints."""
         qr = build_qr(
             device_code="I5-12400F",
             hexes=["#121212", "#F5F5F5", "#777777"],
@@ -159,7 +156,7 @@ class TestQRPhotoValidator(unittest.TestCase):
         self.assertTrue(res["consistent"])
 
     def test_06_malformed_qr(self):
-        """Test format QR rusak atau jumlah field kurang."""
+        """Test malformed QR string with missing fields."""
         res = check_qr_photo(
             qr_raw="RMX750|#000000|CLR",
             photo_rgb=("K", "W", "X"),
@@ -168,13 +165,13 @@ class TestQRPhotoValidator(unittest.TestCase):
         self.assertFalse(res["consistent"])
         self.assertEqual(res["label"], "MALFORMED_FORMAT")
 
-    @unittest.skipUnless(HAS_PIL, "Pillow tidak terinstall, skip test auto-EXIF")
+    @unittest.skipUnless(HAS_PIL, "Pillow is not installed, skipping auto-EXIF tests")
     def test_07_auto_exif_scenarios(self):
-        """Test otomatis pembacaan EXIF foto asli (cocok, beda HP, tanpa EXIF, jam selisih)."""
+        """Test automatic EXIF & visual extraction from JPEG files."""
         with tempfile.TemporaryDirectory() as tmp:
             tmp_dir = Path(tmp)
 
-            # A. EXIF cocok sempurna dengan QR (Apple iPhone 15 Pro Max, selisih 2 menit)
+            # A. EXIF matches QR perfectly (Apple iPhone 15 Pro Max, 2-minute diff)
             valid_img = create_dummy_jpeg_with_exif(
                 tmp_dir,
                 "valid.jpg",
@@ -202,7 +199,7 @@ class TestQRPhotoValidator(unittest.TestCase):
             self.assertTrue(res_ok["consistent"])
             self.assertEqual(res_ok["exif_checked"]["camera_model"], "Apple iPhone 15 Pro Max")
 
-            # B. Spoof device: QR ngaku IPH15PM, tapi foto diambil pakai Samsung S24 Ultra
+            # B. Device spoof: QR claims IPH15PM, but EXIF says Samsung S24 Ultra
             spoof_img = create_dummy_jpeg_with_exif(
                 tmp_dir,
                 "spoof.jpg",
@@ -223,7 +220,7 @@ class TestQRPhotoValidator(unittest.TestCase):
             self.assertEqual(res_spoof["detail"]["device"], NULL)
             self.assertIn("EXIF mismatch", res_spoof["detail"]["device_info"])
 
-            # C. Foto screenshot / tanpa EXIF sama sekali
+            # C. Screenshot / stripped EXIF metadata
             no_exif_img = create_dummy_jpeg_with_exif(tmp_dir, "screenshot.jpg")
             res_no_exif = check_qr_photo(
                 qr_raw=qr_ok,
@@ -237,7 +234,7 @@ class TestQRPhotoValidator(unittest.TestCase):
             self.assertFalse(res_no_exif["consistent"])
             self.assertIn("No EXIF", res_no_exif["detail"]["device_info"])
 
-            # D. Jam EXIF beda jauh (foto jam 10:30, QR ngaku jam 10:50 -> selisih 20 menit > 5 menit)
+            # D. Timestamp drift beyond tolerance (photo at 10:50 vs QR 10:30 -> 20 mins > 5 mins)
             late_img = create_dummy_jpeg_with_exif(
                 tmp_dir,
                 "late.jpg",
