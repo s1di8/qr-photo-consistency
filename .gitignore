@@ -1,0 +1,5 @@
+# Kunci pribadi V2 — jangan pernah di-commit
+private.pem
+*.pem
+!public.pem
+__pycache__/

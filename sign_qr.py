@@ -1,0 +1,127 @@
+"""Buat QR V2 yang ditandatangani (Ed25519) untuk sebuah gambar.
+
+Format V2:
+    V2|<payload V1>|<sha256 gambar>|<tanda tangan base64url>
+
+    payload V1 = <device>|<hex_1>|<hex_2>|<hex_3>|<R1/R0>|<weather>|<DDMMYYYY>|<HHMM>
+    yang ditandatangani = "<payload V1>|<sha256 gambar>"
+
+Kenapa ditandatangani? QR V1 adalah teks biasa — siapa pun bisa membuat
+QR yang cocok dengan foto yang sudah diedit AI. Di V2, gambar yang
+diubah satu piksel saja membuat hash-nya berubah, dan tanda tangan
+tidak lagi cocok. Tanpa kunci pribadi, QR yang dipalsukan tidak bisa
+lolos verifikasi.
+
+Cara pakai:
+    # Buat kunci (sekali saja, simpan kunci pribadi baik-baik!)
+    python3 sign_qr.py --gen-keys
+
+    # Tandatangani gambar panen padi (contoh)
+    python3 sign_qr.py --image ~/workspace/user/files/1000907693_0_9tih.jpg \
+        --device RMX750 --date 07122026 --time 1030 --weather CLR \
+        --road false \
+        --private-key private.pem --output qr-v2-harvest.png --qr-file qr-v2-harvest.txt
+
+Install:
+    pip install cryptography qrcode pillow
+
+PENTING: jangan pernah commit / upload `private.pem` ke repo.
+Kunci publik (`public.pem`) boleh dibagikan — itu yang dipakai
+`verify_signed.py` untuk memeriksa tanda tangan.
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import hashlib
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+
+from make_qr import dominant_hexes
+from validator_qr import build_qr
+
+
+def b64url_encode(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def load_or_gen_private_key(path: Path):
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    if path.exists():
+        return serialization.load_pem_private_key(path.read_bytes(), password=None)
+    key = Ed25519PrivateKey.generate()
+    path.write_bytes(key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    ))
+    public_path = path.with_name("public.pem")
+    public_path.write_bytes(key.public_key().public_bytes(
+        serialization.Encoding.PEM,
+        serialization.PublicFormat.SubjectPublicKeyInfo,
+    ))
+    print(f"Kunci baru dibuat: {path} (PRIBADI — jangan dibagikan) dan {public_path}")
+    return key
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Buat QR V2 yang ditandatangani")
+    parser.add_argument("--gen-keys", action="store_true",
+                        help="Buat private.pem + public.pem lalu keluar")
+    parser.add_argument("--image", help="Path gambar (JPG/PNG)")
+    parser.add_argument("--device", default="RMX750")
+    parser.add_argument("--date", default="07122026", help="DDMMYYYY")
+    parser.add_argument("--time", default="1030", help="HHMM")
+    parser.add_argument("--weather", default="CLR")
+    parser.add_argument("--road", default="false", choices=["true", "false"])
+    parser.add_argument("--private-key", default="private.pem")
+    parser.add_argument("--output", default="qr-v2.png", help="Path PNG QR yang dibuat")
+    parser.add_argument("--qr-file", default="qr-v2.txt", help="Path teks isi QR")
+    args = parser.parse_args()
+
+    if args.gen_keys:
+        load_or_gen_private_key(Path(args.private_key))
+        return
+    if not args.image:
+        parser.error("--image wajib diisi (atau pakai --gen-keys dulu)")
+
+    image_path = Path(args.image)
+    if not image_path.exists():
+        parser.error(f"Gambar tidak ditemukan: {image_path}")
+
+    key = load_or_gen_private_key(Path(args.private_key))
+
+    hexes = dominant_hexes(image_path)
+    print("Warna dominan:", hexes)
+    road = "R1" if args.road == "true" else "R0"
+    v1 = build_qr(args.device, hexes, road, args.weather, args.date, args.time)
+    print("Payload V1:", v1)
+
+    image_hash = hashlib.sha256(image_path.read_bytes()).hexdigest()
+    print("SHA-256 gambar:", image_hash)
+
+    message = f"{v1}|{image_hash}".encode("utf-8")
+    signature = b64url_encode(key.sign(message))
+    v2 = f"V2|{v1}|{image_hash}|{signature}"
+    print("QR V2:", v2)
+
+    Path(args.qr_file).write_text(v2)
+    print(f"Isi QR disimpan di: {args.qr_file}")
+
+    try:
+        import qrcode
+    except ImportError:
+        raise SystemExit("Install dulu: pip install qrcode pillow")
+    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M)
+    qr.add_data(v2)
+    qr.make(fit=True)
+    qr.make_image(fill_color="black", back_color="white").save(args.output)
+    print(f"QR disimpan di: {args.output}")
+
+
+if __name__ == "__main__":
+    main()
