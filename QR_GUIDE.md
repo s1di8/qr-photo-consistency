@@ -44,22 +44,36 @@ dilewati — bukan ditebak asal. Jam AM vs PM tidak bisa dibedakan
 dari gambar tanpa EXIF, jadi cek jam dilewati kalau tidak ada EXIF.
 Test-nya ada di `test_photo_analysis.py` (5 test).
 
-## Alur upload
+## Alur upload — pic jadi QR, dari QR ketahuan asli/palsu
 
-1. **Buat QR saat gambar dibuat / diupload**
+Alurnya tiga langkah, tanpa mengetik isi QR manual:
+
+1. **Buat QR dari gambar**
    ```bash
-   python3 make_qr.py --image foto.jpg --device RMX750 \
-       --date 07122026 --time 1030 --weather CLR \
-       --road false --tod DAY_AM --output foto.qr.png
+   python3 make_qr.py --image foto.jpg --output foto.qr.png
+   # atau yang ditandatangani (V2):
+   python3 sign_qr.py --image foto.jpg --output foto.qr.png --public-key public.pem
    ```
    Simpan QR itu bersama gambarnya. Isi QR-nya juga bisa disimpan
    sebagai `foto.qr.txt` supaya gampang dibaca mesin.
 
-2. **Cek saat gambar diterima / diupload ulang**
+2. **Scan QR-nya, cek gambarnya**
    ```bash
-   python3 verify_image.py --image foto.jpg \
-       --qr "RMX750|#947421|#AADEE0|#423B15|R0|CLR|07122026|1030"
+   # V1 — scan file QR, cek gambar lokal:
+   python3 verify_image.py --image foto.jpg --qr-image foto.qr.png
+
+   # V2 — scan file QR, cek tanda tangan + hash + logis:
+   python3 verify_signed.py --image foto.jpg --qr-image foto.qr.png \
+       --public-key public.pem
+
+   # Langsung dari URL tujuan (gambar + QR di-download, lalu dicek):
+   python3 verify_signed.py --url https://contoh.com/foto.jpg \
+       --qr-image https://contoh.com/foto.qr.png --public-key public.pem
    ```
+   `--qr-image` menerima file lokal atau URL gambar QR; isinya
+   dibaca pakai OpenCV (`qr_scan.py`), jadi tidak ada lagi ketik
+   manual isi QR yang panjang. `--qr` / `--qr-file` tetap bisa
+   dipakai kalau isi QR-nya sudah ada sebagai teks.
 
 3. **Baca hasilnya**
 
@@ -71,6 +85,11 @@ Test-nya ada di `test_photo_analysis.py` (5 test).
 
    `verify_image.py` keluar dengan kode 0 kalau cocok, 1 kalau tidak,
    jadi bisa dipakai sebagai gate di proses upload / CI.
+
+   Untuk V2 (`verify_signed.py`), hasilnya lebih tegas:
+   **ASLI / TERVERIFIKASI** (tanda tangan valid, isi cocok),
+   **DIPALSUKAN** (gambar diubah atau QR diubah),
+   **MERAGUKAN** (tanda tangan valid tapi metadata tidak cocok).
 
 ## Contoh palsu / tidak cocok
 

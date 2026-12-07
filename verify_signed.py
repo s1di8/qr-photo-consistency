@@ -10,6 +10,10 @@ Cara pakai:
 
     python3 verify_signed.py --image foto.jpg --qr "V2|..." --public-key public.pem
 
+    # QR dari gambar QR (di-scan, tidak perlu mengetik isi QR):
+    python3 verify_signed.py --image foto.jpg --qr-image qr-v2.png \
+        --public-key public.pem
+
     # Kondisi foto (isi sesuai yang terlihat di foto):
     python3 verify_signed.py --image foto.jpg --qr-file qr-v2.txt \
         --public-key public.pem --weather CLR --lighting BRIGHT \
@@ -57,6 +61,7 @@ from image_hash import (
 )
 from make_qr import dominant_hexes
 from photo_analysis import auto_context
+from qr_scan import resolve_qr_image
 from validator_qr import check_qr_photo, dominant_rgb_hex, read_exif_from_path
 
 
@@ -89,6 +94,7 @@ def main() -> None:
     parser.add_argument("--url", help="URL gambar (langsung dicek dari URL tujuan)")
     parser.add_argument("--qr", help="Isi QR V2")
     parser.add_argument("--qr-file", help="File teks berisi isi QR V2")
+    parser.add_argument("--qr-image", help="File/URL gambar QR V2 — isinya di-scan (qr_scan.py)")
     parser.add_argument("--public-key", default="public.pem")
     parser.add_argument("--weather", help="Kode cuaca (otomatis kalau tidak diisi)")
     parser.add_argument("--lighting", help="BRIGHT | DIM | DARK (otomatis kalau tidak diisi)")
@@ -99,10 +105,14 @@ def main() -> None:
 
     if args.qr_file:
         qr_string = Path(args.qr_file).read_text().strip()
+    elif args.qr_image:
+        qr_string = resolve_qr_image(args.qr_image)
+        if not qr_string:
+            parser.error(f"QR tidak bisa dibaca dari: {args.qr_image}")
     elif args.qr:
         qr_string = args.qr.strip()
     else:
-        parser.error("Isi salah satu: --qr atau --qr-file")
+        parser.error("Isi salah satu: --qr, --qr-file, atau --qr-image")
     if bool(args.image) == bool(args.url):
         parser.error("Isi salah satu: --image atau --url")
 

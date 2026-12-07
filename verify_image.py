@@ -13,6 +13,11 @@ Cara pakai:
     # QR dari file teks:
     python3 verify_image.py --image foto.jpg --qr-file foto.qr.txt
 
+    # QR dari gambar QR (di-scan, tidak perlu mengetik isi QR):
+    python3 verify_image.py --image foto.jpg --qr-image foto.qr.png
+    python3 verify_image.py --url https://contoh.com/foto.jpg \
+        --qr-image https://contoh.com/foto.qr.png
+
     # Kondisi foto (isi sesuai yang terlihat di foto):
     python3 verify_image.py --image foto.jpg --qr "..." \
         --weather CLR --lighting BRIGHT --road false --tod DAY_AM --env OUTDOOR
@@ -42,6 +47,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from image_hash import download_image
 from make_qr import dominant_hexes
 from photo_analysis import auto_context
+from qr_scan import resolve_qr_image
 from validator_qr import NULL, check_qr_photo, dominant_rgb_hex, read_exif_from_path
 
 
@@ -51,6 +57,7 @@ def main() -> None:
     parser.add_argument("--url", help="URL gambar (langsung dicek dari URL tujuan)")
     parser.add_argument("--qr", help="Isi QR, 8 field dipisah |")
     parser.add_argument("--qr-file", help="File teks berisi isi QR")
+    parser.add_argument("--qr-image", help="File/URL gambar QR — isinya di-scan (qr_scan.py)")
     parser.add_argument("--weather", help="Kode cuaca di foto (otomatis kalau tidak diisi)")
     parser.add_argument("--lighting", help="BRIGHT | DIM | DARK (otomatis kalau tidak diisi)")
     parser.add_argument("--road", choices=["true", "false"], help="Ada jalan atau tidak (otomatis kalau tidak diisi)")
@@ -60,10 +67,14 @@ def main() -> None:
 
     if args.qr_file:
         qr_string = Path(args.qr_file).read_text().strip()
+    elif args.qr_image:
+        qr_string = resolve_qr_image(args.qr_image)
+        if not qr_string:
+            parser.error(f"QR tidak bisa dibaca dari: {args.qr_image}")
     elif args.qr:
         qr_string = args.qr.strip()
     else:
-        parser.error("Isi salah satu: --qr atau --qr-file")
+        parser.error("Isi salah satu: --qr, --qr-file, atau --qr-image")
     if bool(args.image) == bool(args.url):
         parser.error("Isi salah satu: --image atau --url")
 
