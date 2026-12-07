@@ -174,9 +174,9 @@ TIME_OF_DAY_RANGES = {
 
 ROAD_FLAG = {"R1": True, "R0": False}
 
-# Tambahan dari equipment registry (devices.json), kalau ada.
-# Device baru tidak perlu mengedit file ini — cukup daftarkan lewat
-# register_device.py (lihat equipment.py / EQUIPMENT.md).
+# Extra devices from the equipment registry (devices.json), if present.
+# New devices do not require editing this file — just register them via
+# register_device.py (see equipment.py / EQUIPMENT.md).
 try:
     import json as _json
 

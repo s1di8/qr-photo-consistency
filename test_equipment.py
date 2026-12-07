@@ -1,6 +1,6 @@
-"""Test equipment registry (equipment.py + devices.json).
+"""Test the equipment registry (equipment.py + devices.json).
 
-Jalankan:  python3 test_equipment.py
+Run:  python3 test_equipment.py
 """
 import json
 import tempfile
@@ -24,7 +24,7 @@ class TestEquipment(unittest.TestCase):
         self.assertEqual(get_device("RMX750")["model"], "Realme X7 5G (RMX750)")
 
     def test_devices_json_loaded(self):
-        # 5 device baru dari devices.json, di atas 10 device bawaan
+        # 5 new devices from devices.json, on top of the 10 built-in ones
         devices = load_devices()
         self.assertIn("GP8P", devices)
         self.assertIn("IPH16PM", devices)
@@ -32,14 +32,14 @@ class TestEquipment(unittest.TestCase):
         self.assertIn("A7IV", devices)
         self.assertIn("SM-S918", devices)
         self.assertEqual(len(devices), 15)
-        # Validator juga melihat device baru itu
+        # The validator sees those new devices too
         self.assertIn("GP8P", DEVICE_MAP)
 
     def test_find_by_exif(self):
         self.assertEqual(find_device_by_exif("Google Pixel 8 Pro"), "GP8P")
         self.assertEqual(find_device_by_exif("Canon EOS R5"), "EOSR5")
         self.assertEqual(find_device_by_exif("Apple iPhone 15 Pro Max"), "IPH15PM")
-        self.assertIsNone(find_device_by_exif("Kamera Misterius 3000"))
+        self.assertIsNone(find_device_by_exif("Mystery Camera 3000"))
         self.assertIsNone(find_device_by_exif(None))
 
     def test_register_and_remove_in_temp_file(self):
@@ -50,7 +50,7 @@ class TestEquipment(unittest.TestCase):
         self.assertEqual(get_device("TST1", path=tmp)["model"], "Test Phone 1")
         self.assertEqual(find_device_by_exif("Test Phone 1", path=tmp), "TST1")
         with self.assertRaises(ValueError):
-            register_device("TST1", "MOBILE", "Duplikat", path=tmp)
+            register_device("TST1", "MOBILE", "Duplicate", path=tmp)
         self.assertTrue(remove_device("TST1", path=tmp))
         self.assertIsNone(get_device("TST1", path=tmp))
         self.assertFalse(remove_device("TST1", path=tmp))

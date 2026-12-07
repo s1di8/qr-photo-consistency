@@ -1,6 +1,6 @@
-"""Test cara paling gampang: buat.py + cek.py.
+"""Test the easiest flow: buat.py + cek.py.
 
-Jalankan:  python3 test_simple.py
+Run:  python3 test_simple.py
 """
 import subprocess
 import sys
@@ -29,10 +29,10 @@ class TestSimple(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertTrue((self.tmp / "panen.qr.png").exists())
         self.assertTrue((self.tmp / "panen.qr.txt").exists())
-        self.assertIn("Cek ulang: ASLI", r.stdout)
+        self.assertIn("Recheck: REAL", r.stdout)
         r = run("cek.py", str(self.img), str(self.tmp / "panen.qr.png"), cwd=str(self.tmp))
         self.assertEqual(r.returncode, 0)
-        self.assertEqual(r.stdout.strip(), "ASLI")
+        self.assertEqual(r.stdout.strip(), "REAL")
 
     def test_cek_gambar_dipalsukan(self):
         run("buat.py", str(self.img), cwd=str(self.tmp))
@@ -41,26 +41,26 @@ class TestSimple(unittest.TestCase):
         Image.open(self.img).transpose(Image.FLIP_LEFT_RIGHT).save(flipped)
         r = run("cek.py", str(flipped), str(self.tmp / "panen.qr.png"), cwd=str(self.tmp))
         self.assertEqual(r.returncode, 1)
-        self.assertTrue(r.stdout.startswith("PALSU"), r.stdout)
+        self.assertTrue(r.stdout.startswith("FAKE"), r.stdout)
 
     def test_cek_qr_teks_mentah_dan_txt(self):
         run("buat.py", str(self.img), cwd=str(self.tmp))
         qr_text = (self.tmp / "panen.qr.txt").read_text().strip()
         r = run("cek.py", str(self.img), qr_text, cwd=str(self.tmp))
         self.assertEqual(r.returncode, 0, r.stdout)
-        self.assertEqual(r.stdout.strip(), "ASLI")
+        self.assertEqual(r.stdout.strip(), "REAL")
         r = run("cek.py", str(self.img), str(self.tmp / "panen.qr.txt"), cwd=str(self.tmp))
         self.assertEqual(r.returncode, 0, r.stdout)
 
     def test_buat_v1_lalu_cek(self):
         r = run("buat.py", str(self.img), "--v1", cwd=str(self.tmp))
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("Cek ulang: ASLI", r.stdout)
+        self.assertIn("Recheck: REAL", r.stdout)
 
     def test_cek_qr_tidak_bisa_dibaca(self):
         r = run("cek.py", str(self.img), str(self.img), cwd=str(self.tmp))
         self.assertEqual(r.returncode, 1)
-        self.assertIn("PALSU", r.stdout)
+        self.assertIn("FAKE", r.stdout)
 
 
 if __name__ == "__main__":

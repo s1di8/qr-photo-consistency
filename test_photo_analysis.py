@@ -1,6 +1,6 @@
-"""Test analisis foto otomatis (photo_analysis.py).
+"""Test automatic photo analysis (photo_analysis.py).
 
-Jalankan:  python3 test_photo_analysis.py
+Run:  python3 test_photo_analysis.py
 """
 import tempfile
 import unittest
@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw
 from photo_analysis import analyze_photo, auto_context
 
 HARVEST = Path(__file__).parent / ".." / "user" / "files" / "1000907693_0_9tih.jpg"
-# Fallback: gambar panen di repo tidak ada, pakai path absolut workspace
+# Fallback: harvest image not in the repo, use the absolute workspace path
 if not HARVEST.exists():
     HARVEST = Path("/home/hatch/workspace/user/files/1000907693_0_9tih.jpg")
 
@@ -45,7 +45,7 @@ class TestPhotoAnalysis(unittest.TestCase):
         self.assertEqual(a["weather"], "CLR")
         self.assertEqual(a["road"], False)
         self.assertEqual(a["environment"], "OUTDOOR")
-        # Jam tidak bisa ditebak dari gambar tanpa EXIF
+        # Time cannot be guessed from an image without EXIF
         self.assertIsNone(a["time_of_day"])
 
     def test_dark_is_dark_and_night_weather(self):
@@ -64,7 +64,7 @@ class TestPhotoAnalysis(unittest.TestCase):
     def test_manual_override_wins(self):
         ctx = auto_context(HARVEST, overrides={"weather": "RN"})
         self.assertEqual(ctx["weather"], "RN")
-        self.assertEqual(ctx["lighting"], "BRIGHT")  # dari analisis
+        self.assertEqual(ctx["lighting"], "BRIGHT")  # from analysis
 
 
 if __name__ == "__main__":

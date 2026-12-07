@@ -1,14 +1,14 @@
 QR Photo Consistency Validator
 
-Cara paling gampang (dua perintah saja):
+Easiest way (just two commands):
 
-    python3 buat.py foto.jpg              # pic jadi QR (foto.qr.png + foto.qr.txt)
-    python3 cek.py foto.jpg foto.qr.png   # ASLI / PALSU / MERAGUKAN
+    python3 buat.py photo.jpg              # pic becomes QR (photo.qr.png + photo.qr.txt)
+    python3 cek.py photo.jpg photo.qr.png  # REAL / FAKE / UNCERTAIN
 
-`buat.py` bikin QR V2 yang ditandatangani, `cek.py` ngecek gambar +
-QR (file atau URL, V1/V2 otomatis). Detailnya di QR_GUIDE.md.
-File-file lama (make_qr, sign_qr, verify_image, verify_signed)
-tetap bisa dipakai.
+`buat.py` creates a signed V2 QR, `cek.py` checks image +
+QR (file or URL, V1/V2 auto-detected). Details in QR_GUIDE.md.
+The older scripts (make_qr, sign_qr, verify_image, verify_signed)
+still work.
 
 A lightweight Python validator that checks logical consistency between QR metadata and the visual context of a photograph.
 

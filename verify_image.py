@@ -1,40 +1,40 @@
-"""Cek gambar yang diupload: QR-nya cocok (asli) atau tidak cocok (meragukan)?
+"""Check an uploaded image: does its QR match (real) or not (uncertain)?
 
-Cara pakai:
-    python3 verify_image.py --image foto.jpg --qr "RMX750|#947421|#AADEE0|#423B15|R0|CLR|07122026|1030"
+Usage:
+    python3 verify_image.py --image photo.jpg --qr "RMX750|#947421|#AADEE0|#423B15|R0|CLR|07122026|1030"
 
-    # Langsung dari URL tujuan (gambar di-download dulu, lalu dicek):
-    python3 verify_image.py --url https://contoh.com/foto.jpg --qr "..."
+    # Directly from the destination URL (image is downloaded first, then checked):
+    python3 verify_image.py --url https://example.com/photo.jpg --qr "..."
 
-    # Tanpa --weather / --lighting / --road / --tod / --env, kondisi
-    # foto ditebak otomatis dari gambar (photo_analysis.py).
-    # Nilai yang diketik manual menang atas tebakan otomatis.
+    # Without --weather / --lighting / --road / --tod / --env, the photo
+    # conditions are guessed automatically from the image (photo_analysis.py).
+    # Manually typed values win over automatic guesses.
 
-    # QR dari file teks:
-    python3 verify_image.py --image foto.jpg --qr-file foto.qr.txt
+    # QR from a text file:
+    python3 verify_image.py --image photo.jpg --qr-file photo.qr.txt
 
-    # QR dari gambar QR (di-scan, tidak perlu mengetik isi QR):
-    python3 verify_image.py --image foto.jpg --qr-image foto.qr.png
-    python3 verify_image.py --url https://contoh.com/foto.jpg \
-        --qr-image https://contoh.com/foto.qr.png
+    # QR from a QR image (scanned, no need to type the QR content):
+    python3 verify_image.py --image photo.jpg --qr-image photo.qr.png
+    python3 verify_image.py --url https://example.com/photo.jpg \
+        --qr-image https://example.com/photo.qr.png
 
-    # Kondisi foto (isi sesuai yang terlihat di foto):
-    python3 verify_image.py --image foto.jpg --qr "..." \
+    # Photo conditions (fill in as seen in the photo):
+    python3 verify_image.py --image photo.jpg --qr "..." \
         --weather CLR --lighting BRIGHT --road false --tod DAY_AM --env OUTDOOR
 
-Hasil:
-    CONSISTENT     -> ASLI / COCOK: semua field QR cocok dengan gambar
-    DATA_ANOMALY   -> MERAGUKAN: ada field yang null / tidak cocok, lihat detail
-    MALFORMED_FORMAT -> FORMAT QR SALAH: jumlah field QR tidak sesuai format V1
+Results:
+    CONSISTENT     -> REAL / MATCH: all QR fields match the image
+    DATA_ANOMALY   -> UNCERTAIN: a field is null / does not match, see details
+    MALFORMED_FORMAT -> INVALID QR FORMAT: QR field count does not match the V1 format
 
-Kalau gambar tidak punya EXIF (mis. lukisan / gambar download),
-verify_image tetap mengecek field logisnya, tapi menulis peringatan
-bahwa device & tanggal tidak bisa diverifikasi dari file. Untuk foto
-asli dari HP, EXIF dipakai untuk cross-check device & waktu.
+If the image has no EXIF (e.g. a painting / downloaded image),
+verify_image still checks the logical fields, but writes a warning
+that the device & date cannot be verified from the file. For a real
+photo from a phone, EXIF is used to cross-check device & time.
 
-Keluar dengan kode 0 kalau CONSISTENT, 1 kalau tidak.
-Warna dominan diambil otomatis dari gambar (make_qr.dominant_hexes),
-EXIF dibaca otomatis dari gambar yang sama (photo_path).
+Exits with code 0 on CONSISTENT, 1 otherwise.
+Dominant colors are taken automatically from the image (make_qr.dominant_hexes),
+EXIF is read automatically from the same image (photo_path).
 """
 from __future__ import annotations
 
@@ -52,17 +52,17 @@ from validator_qr import NULL, check_qr_photo, dominant_rgb_hex, read_exif_from_
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Verifikasi gambar + QR (V1)")
-    parser.add_argument("--image", help="Path gambar yang diupload")
-    parser.add_argument("--url", help="URL gambar (langsung dicek dari URL tujuan)")
-    parser.add_argument("--qr", help="Isi QR, 8 field dipisah |")
-    parser.add_argument("--qr-file", help="File teks berisi isi QR")
-    parser.add_argument("--qr-image", help="File/URL gambar QR — isinya di-scan (qr_scan.py)")
-    parser.add_argument("--weather", help="Kode cuaca di foto (otomatis kalau tidak diisi)")
-    parser.add_argument("--lighting", help="BRIGHT | DIM | DARK (otomatis kalau tidak diisi)")
-    parser.add_argument("--road", choices=["true", "false"], help="Ada jalan atau tidak (otomatis kalau tidak diisi)")
-    parser.add_argument("--tod", help="DAY_AM | DAY_PM | NIGHT_PM | NIGHT_AM (otomatis dari EXIF kalau tidak diisi)")
-    parser.add_argument("--env", choices=["INDOOR", "OUTDOOR"], help="Lingkungan (otomatis kalau tidak diisi)")
+    parser = argparse.ArgumentParser(description="Verify image + QR (V1)")
+    parser.add_argument("--image", help="Path of the uploaded image")
+    parser.add_argument("--url", help="Image URL (checked directly from the destination URL)")
+    parser.add_argument("--qr", help="QR content, 8 fields separated by |")
+    parser.add_argument("--qr-file", help="Text file containing the QR content")
+    parser.add_argument("--qr-image", help="QR image file/URL — its content is scanned (qr_scan.py)")
+    parser.add_argument("--weather", help="Weather code in the photo (auto if not given)")
+    parser.add_argument("--lighting", help="BRIGHT | DIM | DARK (auto if not given)")
+    parser.add_argument("--road", choices=["true", "false"], help="Road present or not (auto if not given)")
+    parser.add_argument("--tod", help="DAY_AM | DAY_PM | NIGHT_PM | NIGHT_AM (auto from EXIF if not given)")
+    parser.add_argument("--env", choices=["INDOOR", "OUTDOOR"], help="Environment (auto if not given)")
     args = parser.parse_args()
 
     if args.qr_file:
@@ -70,26 +70,26 @@ def main() -> None:
     elif args.qr_image:
         qr_string = resolve_qr_image(args.qr_image)
         if not qr_string:
-            parser.error(f"QR tidak bisa dibaca dari: {args.qr_image}")
+            parser.error(f"QR could not be read from: {args.qr_image}")
     elif args.qr:
         qr_string = args.qr.strip()
     else:
-        parser.error("Isi salah satu: --qr, --qr-file, atau --qr-image")
+        parser.error("Provide one of: --qr, --qr-file, or --qr-image")
     if bool(args.image) == bool(args.url):
-        parser.error("Isi salah satu: --image atau --url")
+        parser.error("Provide one of: --image or --url")
 
     if args.url:
-        print(f"Download gambar dari: {args.url}")
+        print(f"Downloading image from: {args.url}")
         image_path = download_image(args.url)
     else:
         image_path = Path(args.image)
     if not image_path.exists():
-        parser.error(f"Gambar tidak ditemukan: {image_path}")
+        parser.error(f"Image not found: {image_path}")
 
     hexes = dominant_hexes(image_path)
     photo_rgb = tuple(dominant_rgb_hex(h) for h in hexes)
-    print("Gambar:", image_path)
-    print("Warna dominan:", hexes, "->", photo_rgb)
+    print("Image:", image_path)
+    print("Dominant colors:", hexes, "->", photo_rgb)
     print("QR:", qr_string)
 
     ctx = auto_context(image_path, overrides={
@@ -100,28 +100,28 @@ def main() -> None:
         "environment": args.env,
     })
     analysis = ctx["analysis"]
-    print("Analisis otomatis: lighting", analysis["lighting"],
+    print("Auto analysis: lighting", analysis["lighting"],
           f"({analysis['lighting_confidence']}), weather", analysis["weather"],
           f"({analysis['weather_confidence']}), road", analysis["road"],
           ", env", analysis["environment"], ", tod", analysis["time_of_day"])
     weather = ctx["weather"] or "CLR"
     lighting = ctx["lighting"] or "BRIGHT"
     if ctx["weather"] is None:
-        print("Peringatan: cuaca tidak yakin, pakai CLR sebagai fallback.")
+        print("Warning: weather is uncertain, using CLR as fallback.")
     if ctx["time_of_day"] is None:
-        print("Catatan: jam tidak bisa ditebak dari gambar — cek jam dilewati.")
+        print("Note: time cannot be guessed from the image — time check skipped.")
 
-    # EXIF hanya dipakai untuk cross-check kalau memang ada di file.
-    # Gambar tanpa EXIF (mis. lukisan / gambar download) tidak otomatis
-    # gagal — device & tanggalnya jadi tidak terverifikasi, dan itu
-    # ditulis sebagai peringatan di bawah, bukan sebagai bukti palsu.
+    # EXIF is only used for cross-checking when it is actually in the file.
+    # An image without EXIF (e.g. a painting / downloaded image) does not
+    # automatically fail — its device & date are simply unverified, and that
+    # is written as a warning below, not as proof of forgery.
     exif = read_exif_from_path(image_path)
     has_exif = bool(exif and (exif.get("camera_model") or exif.get("captured_at")))
     if has_exif:
-        print("EXIF ditemukan:", exif)
+        print("EXIF found:", exif)
     else:
-        print("Peringatan: gambar ini tidak punya EXIF, "
-              "device & tanggal tidak bisa diverifikasi dari file.")
+        print("Warning: this image has no EXIF, "
+              "device & date cannot be verified from the file.")
 
     result = check_qr_photo(
         qr_raw=qr_string,
@@ -136,20 +136,20 @@ def main() -> None:
 
     label = result["label"]
     if label == "CONSISTENT":
-        verdict = "ASLI / COCOK"
+        verdict = "REAL / MATCH"
     elif label == "DATA_ANOMALY":
-        verdict = "MERAGUKAN / TIDAK COCOK"
+        verdict = "UNCERTAIN / MISMATCH"
     else:
-        verdict = "FORMAT QR SALAH"
+        verdict = "INVALID QR FORMAT"
 
-    print(f"Hasil: {verdict} ({label})")
-    print("Detail:", result["detail"])
+    print(f"Result: {verdict} ({label})")
+    print("Details:", result["detail"])
     if result.get("exif_checked"):
         print("EXIF:", result["exif_checked"])
 
     failed = [k for k, v in result["detail"].items() if v == NULL]
     if failed:
-        print("Field yang tidak cocok:", ", ".join(failed))
+        print("Mismatched fields:", ", ".join(failed))
 
     raise SystemExit(0 if result["consistent"] else 1)
 

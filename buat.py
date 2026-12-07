@@ -1,15 +1,15 @@
-"""Buat QR dari gambar — satu perintah, tanpa flag wajib.
+"""Create a QR from an image — one command, no required flags.
 
-Cara pakai:
-    python3 buat.py foto.jpg
-    python3 buat.py foto.jpg --v1        # QR biasa (tanpa tanda tangan)
+Usage:
+    python3 buat.py photo.jpg
+    python3 buat.py photo.jpg --v1        # plain QR (unsigned)
 
-Hasil: foto.qr.png + foto.qr.txt di sebelah gambarnya.
-Bawaan: QR V2 yang ditandatangani. Kunci (private.pem / public.pem)
-dibuat otomatis di folder ini kalau belum ada — private.pem JANGAN
-dibagikan atau di-upload ke repo (sudah ada di .gitignore).
+Result: photo.qr.png + photo.qr.txt next to the image.
+Default: signed V2 QR. Keys (private.pem / public.pem)
+are created automatically in this folder if missing — private.pem must NOT
+be shared or uploaded to the repo (already in .gitignore).
 
-Setelah QR dibuat, langsung dicek ulang sendiri pakai cek.py.
+After the QR is created, it is re-checked automatically with cek.py.
 """
 from __future__ import annotations
 
@@ -26,15 +26,15 @@ def run(*args: str) -> subprocess.CompletedProcess:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Buat QR dari gambar")
-    parser.add_argument("gambar", help="File gambar (JPG/PNG)")
+    parser = argparse.ArgumentParser(description="Create a QR from an image")
+    parser.add_argument("gambar", help="Image file (JPG/PNG)")
     parser.add_argument("--v1", action="store_true",
-                        help="QR biasa tanpa tanda tangan (bawaan: V2 ditandatangani)")
+                        help="Plain QR without a signature (default: signed V2)")
     args = parser.parse_args()
 
     image = Path(args.gambar)
     if not image.exists():
-        print(f"Gambar tidak ditemukan: {image}")
+        print(f"Image not found: {image}")
         raise SystemExit(1)
 
     out_png = image.with_suffix("").with_suffix(".qr.png")
@@ -55,12 +55,12 @@ def main() -> None:
         print(result.stderr, end="", file=sys.stderr)
         raise SystemExit(result.returncode)
 
-    print(f"QR dibuat: {out_png}")
+    print(f"QR created: {out_png}")
     if not args.v1:
-        print(f"Isi QR: {out_txt}")
+        print(f"QR content: {out_txt}")
 
     check = run(str(ROOT / "cek.py"), str(image), str(out_png))
-    print(f"Cek ulang: {check.stdout.strip()}")
+    print(f"Recheck: {check.stdout.strip()}")
     raise SystemExit(check.returncode)
 
 

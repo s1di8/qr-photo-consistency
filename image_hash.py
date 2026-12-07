@@ -1,15 +1,16 @@
-"""Hash gambar: SHA-256 (byte persis) + pHash (isi gambar).
+"""Image hash: SHA-256 (exact bytes) + pHash (image content).
 
-Kenapa dua-duanya?
-- SHA-256 berubah total kalau file di-save ulang, di-compress, atau
-  di-resize — padahal isinya sama. Itu yang bikin V2 lama terlalu rapuh.
-- pHash (perceptual hash, 64-bit) tahan terhadap re-encode dan resize:
-  JPEG quality 70 dan resize 50% jaraknya 0 pada gambar tes kami,
-  sementara flip, crop 20%, atau menutup seperempat gambar jaraknya
-  18-34. Ambang batas yang dipakai: jarak Hamming <= 8 = isi sama.
+Why both?
+- SHA-256 changes completely when a file is re-saved, compressed, or
+  resized — even though the content is the same. That is what made the
+  old V2 too brittle.
+- pHash (perceptual hash, 64-bit) is resistant to re-encoding and resizing:
+  JPEG quality 70 and 50% resize give distance 0 on our test image,
+  while a flip, 20% crop, or covering a quarter of the image gives
+  distances of 18-34. The threshold used: Hamming distance <= 8 = same content.
 
-pHash di sini dihitung sendiri dengan numpy (DCT 32x32 -> 8x8),
-supaya tidak perlu library `imagehash` / `scipy` yang berat.
+Here pHash is computed by hand with numpy (DCT 32x32 -> 8x8),
+so the heavy `imagehash` / `scipy` libraries are not needed.
 """
 from __future__ import annotations
 
@@ -18,7 +19,7 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
-PHASH_SAME_THRESHOLD = 8  # jarak Hamming <= 8 dianggap isi gambar yang sama
+PHASH_SAME_THRESHOLD = 8  # Hamming distance <= 8 counts as the same image content
 MAX_DOWNLOAD_BYTES = 20 * 1024 * 1024  # 20 MB
 
 
@@ -39,7 +40,7 @@ def _dct_matrix(n: int):
 
 
 def phash_file(path: Path) -> str:
-    """Perceptual hash 64-bit sebagai 16 karakter hex."""
+    """64-bit perceptual hash as 16 hex characters."""
     import numpy as np
     from PIL import Image
 
@@ -61,17 +62,17 @@ def hamming_distance(hash_a: str, hash_b: str) -> int:
 
 
 def download_image(url: str) -> Path:
-    """Download gambar dari URL ke file sementara. Hanya http(s), maks 20 MB."""
+    """Download an image from a URL to a temporary file. HTTP(S) only, max 20 MB."""
     if not url.startswith(("http://", "https://")):
-        raise ValueError("URL harus http:// atau https://")
+        raise ValueError("URL must be http:// or https://")
     req = urllib.request.Request(url, headers={"User-Agent": "qr-photo-consistency/1.0"})
     with urllib.request.urlopen(req, timeout=20) as resp:
         content_type = resp.headers.get("Content-Type", "")
         if content_type and not content_type.startswith("image/"):
-            raise ValueError(f"URL bukan gambar (Content-Type: {content_type})")
+            raise ValueError(f"URL is not an image (Content-Type: {content_type})")
         data = resp.read(MAX_DOWNLOAD_BYTES + 1)
     if len(data) > MAX_DOWNLOAD_BYTES:
-        raise ValueError("Gambar terlalu besar (maks 20 MB)")
+        raise ValueError("Image too large (max 20 MB)")
     suffix = Path(urllib.request.urlparse(url).path).suffix or ".jpg"
     tmp = Path(tempfile.mktemp(suffix=suffix))
     tmp.write_bytes(data)

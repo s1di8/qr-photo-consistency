@@ -1,31 +1,31 @@
-"""Buat QR untuk sebuah gambar, dalam format validator V1.
+"""Create a QR for an image, in V1 validator format.
 
-Format payload (8 field, dipisah "|"):
+Payload format (8 fields, separated by "|"):
     <device_code>|<hex_1>|<hex_2>|<hex_3>|<R1/R0>|<weather>|<DDMMYYYY>|<HHMM>
 
-Contoh untuk gambar panen padi di pesan chat (cuaca, cahaya, jalan,
-lingkungan, dan device ditebak otomatis dari gambar / EXIF):
+Example for the rice harvest image from the chat message (weather, lighting,
+road, environment, and device are guessed automatically from the image / EXIF):
     python3 make_qr.py --image ~/workspace/user/files/1000907693_0_9tih.jpg \
         --output qr-harvest.png
 
-    # Nilai manual menang atas tebakan otomatis:
-    python3 make_qr.py --image foto.jpg --device RMX750 \
+    # Manual values win over automatic guesses:
+    python3 make_qr.py --image photo.jpg --device RMX750 \
         --date 07122026 --time 1030 --weather CLR --road false --tod DAY_AM
 
-Script ini:
-1. Analisis 3 warna dominan dari gambar (quantize, lalu klasifikasi
-   validator: K/W/X/O/Y/R/G/B).
-2. Bangun payload QR dengan build_qr().
-3. Validasi payload itu dengan check_qr_photo().
-4. Kalau konsisten, generate gambar QR (PNG) dengan library `qrcode`.
+This script:
+1. Analyzes the 3 dominant colors of the image (quantize, then validator
+   classification: K/W/X/O/Y/R/G/B).
+2. Builds the QR payload with build_qr().
+3. Validates that payload with check_qr_photo().
+4. If consistent, generates the QR image (PNG) with the `qrcode` library.
 
-Install dulu:
+Install first:
     pip install qrcode pillow
 
-Catatan: gambar lukisan / gambar tanpa EXIF tidak punya device, tanggal,
-atau jam asli. Nilai-nilai itu di contoh ini adalah nilai contoh yang
-kamu isi sendiri -- QR ini membuktikan kecocokan logis, bukan keaslian
-foto (lihat README).
+Note: paintings / images without EXIF have no real device, date,
+or time. Those values in this example are example values that
+you fill in yourself -- this QR proves logical consistency, not photo
+authenticity (see README).
 """
 from __future__ import annotations
 
@@ -42,12 +42,12 @@ from validator_qr import build_qr, check_qr_photo, dominant_rgb_hex
 
 
 def dominant_hexes(image_path: Path, count: int = 3) -> list[str]:
-    """Ambil `count` warna dominan dari gambar, sebagai #RRGGBB."""
+    """Take `count` dominant colors from the image, as #RRGGBB."""
     im = Image.open(image_path).convert("RGB")
     q = im.resize((200, 135)).quantize(colors=8, method=Image.MEDIANCUT)
     palette = q.getpalette()
     colors = sorted(q.getcolors(), reverse=True)
-    # Ambil warna yang klasifikasinya berbeda, supaya 3 slot-nya bermakna.
+    # Take colors with different classifications, so the 3 slots are meaningful.
     seen: set[str] = set()
     out: list[str] = []
     for _n, idx in colors:
@@ -60,7 +60,7 @@ def dominant_hexes(image_path: Path, count: int = 3) -> list[str]:
         out.append(hexv)
         if len(out) == count:
             break
-    # Kalau klasifikasinya kurang dari count, isi dengan warna teratas apa adanya.
+    # If fewer than count classifications are found, fill with the top colors as-is.
     for _n, idx in colors:
         if len(out) == count:
             break
@@ -72,22 +72,22 @@ def dominant_hexes(image_path: Path, count: int = 3) -> list[str]:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Buat QR V1 untuk sebuah gambar")
-    parser.add_argument("--image", required=True, help="Path gambar (JPG/PNG)")
-    parser.add_argument("--device", help="Kode device, mis. RMX750 (otomatis dari EXIF kalau tidak diisi)")
-    parser.add_argument("--date", help="DDMMYYYY, mis. 07122026 (otomatis dari EXIF kalau tidak diisi)")
-    parser.add_argument("--time", help="HHMM, mis. 1030 (otomatis dari EXIF kalau tidak diisi)")
-    parser.add_argument("--weather", help="Kode cuaca, mis. CLR (otomatis dari analisis foto kalau tidak diisi)")
-    parser.add_argument("--lighting", help="BRIGHT | DIM | DARK (otomatis kalau tidak diisi)")
-    parser.add_argument("--road", choices=["true", "false"], help="Ada jalan atau tidak (otomatis kalau tidak diisi)")
-    parser.add_argument("--tod", help="DAY_AM | DAY_PM | NIGHT_PM | NIGHT_AM (otomatis dari EXIF kalau tidak diisi)")
-    parser.add_argument("--env", choices=["INDOOR", "OUTDOOR"], help="Lingkungan (otomatis kalau tidak diisi)")
-    parser.add_argument("--output", default="qr.png", help="Path PNG QR yang dibuat")
+    parser = argparse.ArgumentParser(description="Create a V1 QR for an image")
+    parser.add_argument("--image", required=True, help="Image path (JPG/PNG)")
+    parser.add_argument("--device", help="Device code, e.g. RMX750 (auto from EXIF if not given)")
+    parser.add_argument("--date", help="DDMMYYYY, e.g. 07122026 (auto from EXIF if not given)")
+    parser.add_argument("--time", help="HHMM, e.g. 1030 (auto from EXIF if not given)")
+    parser.add_argument("--weather", help="Weather code, e.g. CLR (auto from photo analysis if not given)")
+    parser.add_argument("--lighting", help="BRIGHT | DIM | DARK (auto if not given)")
+    parser.add_argument("--road", choices=["true", "false"], help="Road present or not (auto if not given)")
+    parser.add_argument("--tod", help="DAY_AM | DAY_PM | NIGHT_PM | NIGHT_AM (auto from EXIF if not given)")
+    parser.add_argument("--env", choices=["INDOOR", "OUTDOOR"], help="Environment (auto if not given)")
+    parser.add_argument("--output", default="qr.png", help="Path of the QR PNG to create")
     args = parser.parse_args()
 
     image_path = Path(args.image)
     if not image_path.exists():
-        parser.error(f"Gambar tidak ditemukan: {image_path}")
+        parser.error(f"Image not found: {image_path}")
 
     ctx = auto_context(image_path, overrides={
         "device_code": args.device,
@@ -98,28 +98,28 @@ def main() -> None:
         "environment": args.env,
     })
     analysis = ctx["analysis"]
-    print("Analisis otomatis: lighting", analysis["lighting"],
+    print("Auto analysis: lighting", analysis["lighting"],
           f"({analysis['lighting_confidence']}), weather", analysis["weather"],
           f"({analysis['weather_confidence']}), road", analysis["road"],
           ", env", analysis["environment"], ", tod", analysis["time_of_day"],
           ", device", analysis["device_code"])
     if analysis["road"] is None:
-        print("Peringatan: jalan tidak yakin terdeteksi, QR ditulis R0 "
-              "dan cek jalan dilewati.")
+        print("Warning: road detection is uncertain, QR written as R0 "
+              "and road check skipped.")
     if analysis["weather"] is None:
-        print("Peringatan: cuaca tidak yakin, pakai CLR sebagai fallback.")
+        print("Warning: weather is uncertain, using CLR as fallback.")
     if analysis["time_of_day"] is None:
-        print("Catatan: jam tidak bisa ditebak dari gambar — "
-              "cek jam tidak dilakukan (kecuali dari EXIF / --tod).")
+        print("Note: time cannot be guessed from the image — "
+              "time check skipped (unless from EXIF / --tod).")
 
     device = ctx["device_code"] or "RMX750"
     weather = ctx["weather"] or "CLR"
     lighting = ctx["lighting"] or "BRIGHT"
-    road_flag = ctx["road"]  # boleh None -> cek jalan dilewati
+    road_flag = ctx["road"]  # may be None -> road check skipped
     tod = ctx["time_of_day"]
     env = ctx["environment"]
 
-    # Tanggal & jam: dari EXIF kalau ada, kalau tidak dari argumen / hari ini
+    # Date & time: from EXIF if available, otherwise from arguments / today
     from datetime import datetime
 
     date_str, time_str = args.date, args.time
@@ -137,7 +137,7 @@ def main() -> None:
     time_str = time_str or now.strftime("%H%M")
 
     hexes = dominant_hexes(image_path)
-    print("Warna dominan:", hexes,
+    print("Dominant colors:", hexes,
           "->", [dominant_rgb_hex(h) for h in hexes])
 
     road = "R1" if road_flag else "R0"
@@ -154,15 +154,15 @@ def main() -> None:
         photo_time_of_day=tod,
         photo_environment=env,
     )
-    print("Validasi:", result["consistent"], result["label"])
-    print("Detail:", result["detail"])
+    print("Validation:", result["consistent"], result["label"])
+    print("Details:", result["detail"])
     if not result["consistent"]:
-        raise SystemExit("Payload tidak konsisten dengan gambar, QR tidak dibuat.")
+        raise SystemExit("Payload does not match the image, QR not created.")
 
     try:
         import qrcode
     except ImportError:
-        raise SystemExit("Install dulu: pip install qrcode pillow")
+        raise SystemExit("Install first: pip install qrcode pillow")
 
     qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M)
     qr.add_data(qr_string)
@@ -170,7 +170,7 @@ def main() -> None:
     img = qr.make_image(fill_color="black", back_color="white")
     out = Path(args.output)
     img.save(out)
-    print(f"QR disimpan di: {out}")
+    print(f"QR saved to: {out}")
 
 
 if __name__ == "__main__":

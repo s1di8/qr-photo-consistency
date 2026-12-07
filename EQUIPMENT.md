@@ -1,20 +1,20 @@
-# Equipment — Daftar Device
+# Equipment — Device List
 
-Sebelumnya semua device di-hardcode di `DEVICE_MAP` di dalam
-`validator_qr.py` (10 device). HP atau kamera baru tidak dikenal,
-dan menambah satu device berarti mengedit kode validator.
+Previously all devices were hardcoded in `DEVICE_MAP` inside
+`validator_qr.py` (10 devices). A new phone or camera was not recognized,
+and adding one device meant editing validator code.
 
-Sekarang daftar device hidup di `devices.json`, dikelola lewat
-`equipment.py` / `register_device.py`. Validator, `make_qr`,
-`sign_qr`, dan `photo_analysis` membaca daftar yang sama.
+Now the device list lives in `devices.json`, managed via
+`equipment.py` / `register_device.py`. The validator, `make_qr`,
+`sign_qr`, and `photo_analysis` all read the same list.
 
-## Lihat device yang dikenali
+## See the recognized devices
 
 ```bash
 python3 register_device.py --list
 ```
 
-## Tambah device baru
+## Add a new device
 
 ```bash
 python3 register_device.py --add GP8P --type MOBILE \
@@ -22,57 +22,56 @@ python3 register_device.py --add GP8P --type MOBILE \
     --keywords "pixel 8 pro,google pixel 8 pro"
 ```
 
-- `--add`: kode device, huruf/angka/dash, maks 12 karakter, mis. `GP8P`
+- `--add`: device code, letters/digits/dash, max 12 characters, e.g. `GP8P`
 - `--type`: `MOBILE` | `PC` | `CAMERA`
-- `--model`: nama model yang tampil di hasil validasi
-- `--processor`: prosesor / SoC (boleh kosong)
-- `--keywords`: kata kunci EXIF, dipisah koma — dipakai untuk
-  mencocokkan `camera_model` dari EXIF ke kode device ini.
-  Kalau EXIF foto bilang "Google Pixel 8 Pro", device-nya dikenali
-  sebagai `GP8P` tanpa perlu mengetik manual.
-- `--force`: timpa device yang kodenya sudah ada
+- `--model`: model name shown in validation results
+- `--processor`: processor / SoC (may be empty)
+- `--keywords`: EXIF keywords, comma-separated — used to match
+  the EXIF `camera_model` to this device code.
+  If a photo's EXIF says "Google Pixel 8 Pro", the device is recognized
+  as `GP8P` without typing it manually.
+- `--force`: overwrite a device whose code already exists
 
-## Hapus device
+## Remove a device
 
 ```bash
 python3 register_device.py --remove GP8P
 ```
 
-Hanya device yang ada di `devices.json` yang bisa dihapus;
-10 device bawaan di `validator_qr.py` tidak bisa dihapus dari sini.
+Only devices in `devices.json` can be removed;
+the 10 built-in devices in `validator_qr.py` cannot be removed from here.
 
-## Device yang sudah ada di devices.json
+## Devices already in devices.json
 
-| Kode | Tipe | Model |
+| Code | Type | Model |
 |---|---|---|
 | `GP8P` | MOBILE | Google Pixel 8 Pro |
 | `IPH16PM` | MOBILE | iPhone 16 Pro Max |
 | `EOSR5` | CAMERA | Canon EOS R5 |
 | `A7IV` | CAMERA | Sony Alpha 7 IV |
 
-Ditambah 10 device bawaan: `RMX750`, `SM-A546`, `SM-S928`,
+Plus the 10 built-in devices: `RMX750`, `SM-A546`, `SM-S928`,
 `IPH15PM`, `RN13P`, `I5-12400F`, `I7-13700K`, `R5-5600`,
 `R7-7800X3D`, `M3-PRO`.
 
-## Cara kerja
+## How it works
 
-1. `validator_qr.py` memuat `devices.json` saat di-import dan
-   menggabungkannya ke `DEVICE_MAP` (devices.json menang kalau
-   kodenya sama).
-2. `equipment.py` menyediakan `load_devices()`,
+1. `validator_qr.py` loads `devices.json` on import and merges it
+   into `DEVICE_MAP` (devices.json wins on duplicate codes).
+2. `equipment.py` provides `load_devices()`,
    `find_device_by_exif()`, `register_device()`, `remove_device()`,
-   dan `list_devices()` — dipakai `photo_analysis.py` untuk
-   menebak device dari EXIF.
-3. `devices.json` adalah data, bukan kode — jadi menambah device
-   tidak butuh mengubah validator, dan tidak butuh rilis versi baru.
+   and `list_devices()` — used by `photo_analysis.py` to guess
+   the device from EXIF.
+3. `devices.json` is data, not code — so adding a device does not
+   require changing the validator, and does not need a new release.
 
-## Batasan
+## Limitations
 
-- EXIF `camera_model` harus mengandung salah satu keyword supaya
-  device dikenali otomatis; kalau tidak cocok, device harus
-  diisi manual (`--device`).
-- Kode device yang sama di `devices.json` menimpa device bawaan —
-  hati-hati menimpa kode yang sudah ada.
-- Registry ini membuktikan device yang diklaim ada di daftar,
-  bukan membuktikan foto itu benar-benar diambil device tersebut —
-  itu tugas EXIF + tanda tangan V2.
+- The EXIF `camera_model` must contain one of the keywords for the
+  device to be recognized automatically; otherwise the device must
+  be entered manually (`--device`).
+- A duplicate device code in `devices.json` overwrites the built-in
+  device — be careful overwriting an existing code.
+- This registry proves that the claimed device is on the list,
+  not that the photo was really taken with that device —
+  that is the job of EXIF + the V2 signature.

@@ -1,6 +1,6 @@
-"""Test scan QR dari gambar QR (qr_scan.py + --qr-image di verify).
+"""Test QR scanning from QR images (qr_scan.py + --qr-image in verify).
 
-Jalankan:  python3 test_qr_scan.py
+Run:  python3 test_qr_scan.py
 """
 import subprocess
 import sys
@@ -35,14 +35,14 @@ class TestQrScan(unittest.TestCase):
         r = run("verify_image.py", "--image", str(HARVEST),
                 "--qr-image", str(ROOT / "qr-harvest.png"))
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("ASLI / COCOK", r.stdout)
+        self.assertIn("REAL / MATCH", r.stdout)
 
     def test_verify_signed_qr_image_asli(self):
         r = run("verify_signed.py", "--image", str(HARVEST),
                 "--qr-image", str(ROOT / "qr-v2-harvest.png"),
                 "--public-key", str(ROOT / "demo-public.pem"))
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("ASLI / TERVERIFIKASI", r.stdout)
+        self.assertIn("REAL / VERIFIED", r.stdout)
 
     def test_verify_signed_qr_image_gambar_dipalsukan(self):
         from PIL import Image
@@ -53,7 +53,7 @@ class TestQrScan(unittest.TestCase):
                     "--qr-image", str(ROOT / "qr-v2-harvest.png"),
                     "--public-key", str(ROOT / "demo-public.pem"))
             self.assertEqual(r.returncode, 1)
-            self.assertIn("DIPALSUKAN", r.stdout)
+            self.assertIn("FAKE", r.stdout)
         finally:
             flipped.unlink(missing_ok=True)
 

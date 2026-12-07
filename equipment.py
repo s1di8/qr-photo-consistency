@@ -1,23 +1,23 @@
-"""Equipment registry — daftar device yang dikenali validator.
+"""Equipment registry — devices recognized by the validator.
 
-Sebelumnya semua device di-hardcode di `DEVICE_MAP` di dalam
-`validator_qr.py`: HP baru tidak dikenal, dan menambah satu device
-berarti mengedit kode validator. Sekarang daftarnya hidup di
-`devices.json` (file ini yang dibaca), dan `validator_qr.py` hanya
-menyimpan 10 device awal sebagai fallback.
+Previously all devices were hardcoded in `DEVICE_MAP` inside
+`validator_qr.py`: a new phone was not recognized, and adding one device
+meant editing validator code. Now the list lives in
+`devices.json` (the file read here), and `validator_qr.py` only
+keeps the 10 initial devices as a fallback.
 
-Fungsi:
-- load_devices(path=None)  -> gabungan device bawaan + devices.json
-- get_device(code)         -> spec satu device, atau None
-- find_device_by_exif(camera_model) -> kode device dari EXIF, atau None
-- register_device(...)     -> tambah device baru ke devices.json
-- remove_device(code, ...) -> hapus device dari devices.json
-- list_devices(path=None)  -> daftar (kode, type, model)
+Functions:
+- load_devices(path=None)  -> built-in devices + devices.json combined
+- get_device(code)         -> one device's spec, or None
+- find_device_by_exif(camera_model) -> device code from EXIF, or None
+- register_device(...)     -> add a new device to devices.json
+- remove_device(code, ...) -> remove a device from devices.json
+- list_devices(path=None)  -> list of (code, type, model)
 
-Tipe device: MOBILE | PC | CAMERA.
-Kode device: huruf/angka/dash, maks 12 karakter, mis. RMX750, GP8P.
-`exif_keywords`: kata kunci huruf kecil yang dicocokkan ke
-`camera_model` dari EXIF, mis. ["pixel 8 pro"].
+Device types: MOBILE | PC | CAMERA.
+Device code: letters/digits/dash, max 12 characters, e.g. RMX750, GP8P.
+`exif_keywords`: lowercase keywords matched against the EXIF
+`camera_model`, e.g. ["pixel 8 pro"].
 """
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ def _builtin_devices() -> dict:
 
 
 def load_devices(path: str | Path | None = None) -> dict:
-    """Gabungkan device bawaan (validator) + devices.json (menang)."""
+    """Combine built-in devices (validator) + devices.json (wins)."""
     devices = {code: dict(spec) for code, spec in _builtin_devices().items()}
     p = Path(path) if path else _default_path()
     if p.exists():
@@ -62,7 +62,7 @@ def get_device(code: str, path: str | Path | None = None) -> dict | None:
 
 
 def find_device_by_exif(camera_model: str | None, path: str | Path | None = None) -> str | None:
-    """Cocokkan model kamera dari EXIF ke kode device, atau None."""
+    """Match the EXIF camera model to a device code, or None."""
     cam = str(camera_model or "").lower()
     if not cam:
         return None
@@ -75,18 +75,18 @@ def find_device_by_exif(camera_model: str | None, path: str | Path | None = None
 def _validate(code: str, device_type: str) -> str:
     code = str(code).upper().strip()
     if not code or len(code) > MAX_CODE_LEN:
-        raise ValueError(f"Kode device harus 1-{MAX_CODE_LEN} karakter")
+        raise ValueError(f"Device code must be 1-{MAX_CODE_LEN} characters")
     if not all(ch.isalnum() or ch == "-" for ch in code):
-        raise ValueError("Kode device hanya boleh huruf, angka, dan '-'")
+        raise ValueError("Device code may only contain letters, digits, and '-'")
     if device_type.upper() not in VALID_TYPES:
-        raise ValueError(f"Tipe harus salah satu dari: {sorted(VALID_TYPES)}")
+        raise ValueError(f"Type must be one of: {sorted(VALID_TYPES)}")
     return code
 
 
 def register_device(code: str, device_type: str, model: str, processor: str = "",
                     keywords: list[str] | tuple[str, ...] | None = None,
                     path: str | Path | None = None, force: bool = False) -> str:
-    """Tambah device baru ke devices.json. Kembalikan kodenya."""
+    """Add a new device to devices.json. Return its code."""
     code = _validate(code, device_type)
     p = Path(path) if path else _default_path()
     existing = {}
@@ -96,7 +96,7 @@ def register_device(code: str, device_type: str, model: str, processor: str = ""
         except ValueError:
             existing = {}
     if code in existing and not force:
-        raise ValueError(f"Device {code} sudah ada di {p} (pakai force=True untuk menimpa)")
+        raise ValueError(f"Device {code} already exists in {p} (use force=True to overwrite)")
     existing[code] = {
         "type": device_type.upper(),
         "model": model,
@@ -108,7 +108,7 @@ def register_device(code: str, device_type: str, model: str, processor: str = ""
 
 
 def remove_device(code: str, path: str | Path | None = None) -> bool:
-    """Hapus device dari devices.json. True kalau ada yang dihapus."""
+    """Remove a device from devices.json. True if one was removed."""
     code = str(code).upper()
     p = Path(path) if path else _default_path()
     if not p.exists():

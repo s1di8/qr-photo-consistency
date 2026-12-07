@@ -1,47 +1,47 @@
-"""Verifikasi QR V2 yang ditandatangani untuk sebuah gambar.
+"""Verify a signed V2 QR for an image.
 
-Cara pakai:
-    # Dari file lokal
-    python3 verify_signed.py --image foto.jpg --qr-file qr-v2.txt --public-key public.pem
+Usage:
+    # From a local file
+    python3 verify_signed.py --image photo.jpg --qr-file qr-v2.txt --public-key public.pem
 
-    # Langsung dari URL tujuan (gambar di-download dulu, lalu dicek)
-    python3 verify_signed.py --url https://contoh.com/foto.jpg \
+    # Directly from the destination URL (image is downloaded first, then checked)
+    python3 verify_signed.py --url https://example.com/photo.jpg \
         --qr-file qr-v2.txt --public-key public.pem
 
-    python3 verify_signed.py --image foto.jpg --qr "V2|..." --public-key public.pem
+    python3 verify_signed.py --image photo.jpg --qr "V2|..." --public-key public.pem
 
-    # QR dari gambar QR (di-scan, tidak perlu mengetik isi QR):
-    python3 verify_signed.py --image foto.jpg --qr-image qr-v2.png \
+    # QR from a QR image (scanned, no need to type the QR content):
+    python3 verify_signed.py --image photo.jpg --qr-image qr-v2.png \
         --public-key public.pem
 
-    # Kondisi foto (isi sesuai yang terlihat di foto):
-    python3 verify_signed.py --image foto.jpg --qr-file qr-v2.txt \
+    # Photo conditions (fill in as seen in the photo):
+    python3 verify_signed.py --image photo.jpg --qr-file qr-v2.txt \
         --public-key public.pem --weather CLR --lighting BRIGHT \
         --road false --tod DAY_AM --env OUTDOOR
 
-    # Tanpa --weather / --lighting / --road / --tod / --env, kondisi
-    # foto ditebak otomatis dari gambar (photo_analysis.py).
-    # Nilai yang diketik manual menang atas tebakan otomatis.
+    # Without --weather / --lighting / --road / --tod / --env, the photo
+    # conditions are guessed automatically from the image (photo_analysis.py).
+    # Manually typed values win over automatic guesses.
 
-Yang dicek, berurutan:
-    1. Format V2 benar atau tidak
-    2. Tanda tangan Ed25519 valid dengan kunci publik atau tidak
-       (QR / payload diubah -> tanda tangan tidak valid -> DIPALSUKAN)
-    3. Hash gambar:
-       - SHA-256 sama -> file tidak berubah sama sekali (ASLI, exact)
-       - SHA-256 beda tapi jarak pHash <= 8 -> isi sama, file hanya
-         di-encode ulang / di-resize (ASLI, re-encoded)
-       - Jarak pHash > 8 -> isi gambar berubah (DIPALSUKAN)
-    4. Kecocokan logis V1 dengan foto (validator V1)
-       (tanda tangan valid tapi metadata tidak cocok -> MERAGUKAN)
+Checked, in order:
+    1. Whether the V2 format is correct
+    2. Whether the Ed25519 signature is valid with the public key
+       (changed QR / payload -> invalid signature -> FAKE)
+    3. Image hash:
+       - SHA-256 matches -> file unchanged (REAL, exact)
+       - SHA-256 differs but pHash distance <= 8 -> same content, file only
+         re-encoded / resized (REAL, re-encoded)
+       - pHash distance > 8 -> image content changed (FAKE)
+    4. V1 logic match with the photo (V1 validator)
+       (signature valid but metadata does not match -> UNCERTAIN)
 
-Hasil:
-    ASLI / TERVERIFIKASI  -> tanda tangan valid, isi cocok, logis konsisten
-    DIPALSUKAN            -> isi berubah atau tanda tangan tidak valid
-    MERAGUKAN             -> tanda tangan valid, tapi logis tidak konsisten
-    FORMAT QR SALAH       -> bukan format V2
+Results:
+    REAL / VERIFIED  -> signature valid, content matches, logic consistent
+    FAKE             -> content changed or signature invalid
+    UNCERTAIN        -> signature valid, but logic inconsistent
+    INVALID QR FORMAT -> not V2 format
 
-Keluar dengan kode 0 hanya kalau ASLI / TERVERIFIKASI, 1 kalau tidak.
+Exits with code 0 only for REAL / VERIFIED, 1 otherwise.
 """
 from __future__ import annotations
 
@@ -70,37 +70,37 @@ def b64url_decode(data: str) -> bytes:
 
 
 def parse_v2(qr_string: str):
-    """Kembalikan (v1, sha256, phash_atau_None, signature_b64) atau None."""
+    """Return (v1, sha256, phash_or_None, signature_b64) or None."""
     parts = qr_string.strip().split("|")
     if parts[0] != "V2":
         return None
-    if len(parts) == 12:  # V2.1: V2 + 8 field V1 + sha + phash + sig
+    if len(parts) == 12:  # V2.1: V2 + 8 V1 fields + sha + phash + sig
         return "|".join(parts[1:9]), parts[9], parts[10], parts[11]
-    if len(parts) == 11:  # V2 lama: tanpa phash
+    if len(parts) == 11:  # old V2: without phash
         return "|".join(parts[1:9]), parts[9], None, parts[10]
     return None
 
 
 def resolve_image(args) -> Path:
     if args.url:
-        print(f"Download gambar dari: {args.url}")
+        print(f"Downloading image from: {args.url}")
         return download_image(args.url)
     return Path(args.image)
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Verifikasi QR V2 yang ditandatangani")
-    parser.add_argument("--image", help="Path gambar lokal")
-    parser.add_argument("--url", help="URL gambar (langsung dicek dari URL tujuan)")
-    parser.add_argument("--qr", help="Isi QR V2")
-    parser.add_argument("--qr-file", help="File teks berisi isi QR V2")
-    parser.add_argument("--qr-image", help="File/URL gambar QR V2 — isinya di-scan (qr_scan.py)")
+    parser = argparse.ArgumentParser(description="Verify a signed V2 QR")
+    parser.add_argument("--image", help="Local image path")
+    parser.add_argument("--url", help="Image URL (checked directly from the destination URL)")
+    parser.add_argument("--qr", help="V2 QR content")
+    parser.add_argument("--qr-file", help="Text file containing the V2 QR content")
+    parser.add_argument("--qr-image", help="V2 QR image file/URL — its content is scanned (qr_scan.py)")
     parser.add_argument("--public-key", default="public.pem")
-    parser.add_argument("--weather", help="Kode cuaca (otomatis kalau tidak diisi)")
-    parser.add_argument("--lighting", help="BRIGHT | DIM | DARK (otomatis kalau tidak diisi)")
-    parser.add_argument("--road", choices=["true", "false"], help="Ada jalan atau tidak (otomatis kalau tidak diisi)")
-    parser.add_argument("--tod", help="DAY_AM | DAY_PM | NIGHT_PM | NIGHT_AM (otomatis dari EXIF kalau tidak diisi)")
-    parser.add_argument("--env", choices=["INDOOR", "OUTDOOR"], help="Lingkungan (otomatis kalau tidak diisi)")
+    parser.add_argument("--weather", help="Weather code (auto if not given)")
+    parser.add_argument("--lighting", help="BRIGHT | DIM | DARK (auto if not given)")
+    parser.add_argument("--road", choices=["true", "false"], help="Road present or not (auto if not given)")
+    parser.add_argument("--tod", help="DAY_AM | DAY_PM | NIGHT_PM | NIGHT_AM (auto from EXIF if not given)")
+    parser.add_argument("--env", choices=["INDOOR", "OUTDOOR"], help="Environment (auto if not given)")
     args = parser.parse_args()
 
     if args.qr_file:
@@ -108,27 +108,27 @@ def main() -> None:
     elif args.qr_image:
         qr_string = resolve_qr_image(args.qr_image)
         if not qr_string:
-            parser.error(f"QR tidak bisa dibaca dari: {args.qr_image}")
+            parser.error(f"QR could not be read from: {args.qr_image}")
     elif args.qr:
         qr_string = args.qr.strip()
     else:
-        parser.error("Isi salah satu: --qr, --qr-file, atau --qr-image")
+        parser.error("Provide one of: --qr, --qr-file, or --qr-image")
     if bool(args.image) == bool(args.url):
-        parser.error("Isi salah satu: --image atau --url")
+        parser.error("Provide one of: --image or --url")
 
     image_path = resolve_image(args)
     if not image_path.exists():
-        parser.error(f"Gambar tidak ditemukan: {image_path}")
+        parser.error(f"Image not found: {image_path}")
 
     parsed = parse_v2(qr_string)
     if parsed is None:
-        print("Hasil: FORMAT QR SALAH (bukan format V2)")
+        print("Result: INVALID QR FORMAT (not V2 format)")
         raise SystemExit(1)
     v1, claimed_hash, claimed_phash, signature_b64 = parsed
-    print("Payload V1:", v1)
-    print("SHA-256 di QR:", claimed_hash)
+    print("V1 payload:", v1)
+    print("SHA-256 in QR:", claimed_hash)
     if claimed_phash:
-        print("pHash di QR:", claimed_phash)
+        print("pHash in QR:", claimed_phash)
 
     from cryptography.hazmat.primitives import serialization
     from cryptography.exceptions import InvalidSignature
@@ -141,41 +141,41 @@ def main() -> None:
     try:
         public_key.verify(b64url_decode(signature_b64), signed_message)
     except (InvalidSignature, ValueError):
-        print("Hasil: DIPALSUKAN — tanda tangan tidak valid "
-              "(QR / payload sudah diubah)")
+        print("Result: FAKE — invalid signature "
+              "(QR / payload was changed)")
         raise SystemExit(1)
-    print("Tanda tangan valid.")
+    print("Signature valid.")
 
     actual_hash = sha256_file(image_path)
-    print("SHA-256 gambar sekarang:", actual_hash)
+    print("SHA-256 of the image now:", actual_hash)
     re_encoded = False
     if actual_hash == claimed_hash:
-        print("SHA-256 cocok: file tidak berubah sama sekali.")
+        print("SHA-256 matches: the file has not changed at all.")
     elif claimed_phash:
         actual_phash = phash_file(image_path)
         distance = hamming_distance(claimed_phash, actual_phash)
-        print(f"SHA-256 beda, pHash gambar sekarang: {actual_phash} "
-              f"(jarak Hamming: {distance}, batas: {PHASH_SAME_THRESHOLD})")
+        print(f"SHA-256 differs, pHash of the image now: {actual_phash} "
+              f"(Hamming distance: {distance}, limit: {PHASH_SAME_THRESHOLD})")
         if distance <= PHASH_SAME_THRESHOLD:
-            print("Isi gambar sama — file hanya di-encode ulang / di-resize.")
+            print("Image content is the same — the file was only re-encoded / resized.")
             re_encoded = True
         else:
-            print("Hasil: DIPALSUKAN — isi gambar sudah berubah "
-                  "setelah ditandatangani")
+            print("Result: FAKE — image content changed "
+                  "after signing")
             raise SystemExit(1)
     else:
-        print("Hasil: DIPALSUKAN — gambar sudah diubah setelah ditandatangani "
-              "(SHA-256 tidak cocok)")
+        print("Result: FAKE — image was changed after signing "
+              "(SHA-256 mismatch)")
         raise SystemExit(1)
 
     hexes = dominant_hexes(image_path)
     photo_rgb = tuple(dominant_rgb_hex(h) for h in hexes)
-    print("Warna dominan:", hexes, "->", photo_rgb)
+    print("Dominant colors:", hexes, "->", photo_rgb)
     exif = read_exif_from_path(image_path)
     has_exif = bool(exif and (exif.get("camera_model") or exif.get("captured_at")))
     if not has_exif:
-        print("Peringatan: gambar ini tidak punya EXIF, "
-              "device & tanggal tidak bisa diverifikasi dari file.")
+        print("Warning: this image has no EXIF, "
+              "device & date cannot be verified from the file.")
 
     ctx = auto_context(image_path, overrides={
         "weather": args.weather,
@@ -185,16 +185,16 @@ def main() -> None:
         "environment": args.env,
     })
     analysis = ctx["analysis"]
-    print("Analisis otomatis: lighting", analysis["lighting"],
+    print("Auto analysis: lighting", analysis["lighting"],
           f"({analysis['lighting_confidence']}), weather", analysis["weather"],
           f"({analysis['weather_confidence']}), road", analysis["road"],
           ", env", analysis["environment"], ", tod", analysis["time_of_day"])
     weather = ctx["weather"] or "CLR"
     lighting = ctx["lighting"] or "BRIGHT"
     if ctx["weather"] is None:
-        print("Peringatan: cuaca tidak yakin, pakai CLR sebagai fallback.")
+        print("Warning: weather is uncertain, using CLR as fallback.")
     if ctx["time_of_day"] is None:
-        print("Catatan: jam tidak bisa ditebak dari gambar — cek jam dilewati.")
+        print("Note: time cannot be guessed from the image — time check skipped.")
 
     result = check_qr_photo(
         qr_raw=v1,
@@ -206,28 +206,28 @@ def main() -> None:
         photo_environment=ctx["environment"],
         photo_path=image_path if has_exif else None,
     )
-    print("Cek logis V1:", result["consistent"], result["label"])
-    print("Detail:", result["detail"])
+    print("V1 logic check:", result["consistent"], result["label"])
+    print("Details:", result["detail"])
     if not result["consistent"]:
         failed = [k for k, v in result["detail"].items() if v == "null"]
-        print("Field yang tidak cocok:", ", ".join(failed))
-        # File yang di-encode ulang / di-resize bisa menggeser warna
-        # dominan sedikit (mis. slot ke-3 berubah dari R jadi G),
-        # padahal pHash sudah membuktikan isinya sama. Kalau yang
-        # gagal HANYA warna, itu peringatan — bukan bukti palsu.
-        # Kalau field lain (cuaca, device, tanggal, jam) yang gagal,
-        # tetap MERAGUKAN.
+        print("Mismatched fields:", ", ".join(failed))
+        # A re-encoded / resized file can shift the dominant colors
+        # slightly (e.g. the 3rd slot changes from R to G),
+        # even though pHash already proved the content is the same. If
+        # ONLY colors fail, that is a warning — not proof of forgery.
+        # If other fields (weather, device, date, time) fail,
+        # it stays UNCERTAIN.
         if re_encoded and failed and all(f.startswith("hex_") for f in failed):
-            print("Peringatan: warna dominan bergeser karena re-encode/resize, "
-                  "tapi pHash membuktikan isi gambar sama.")
+            print("Warning: dominant colors shifted due to re-encoding/resizing, "
+                  "but pHash proves the image content is the same.")
         else:
-            print("Hasil: MERAGUKAN — tanda tangan valid, "
-                  "tapi metadata tidak cocok dengan foto")
+            print("Result: UNCERTAIN — signature valid, "
+                  "but metadata does not match the photo")
             raise SystemExit(1)
 
-    note = " (file di-encode ulang, isi sama)" if re_encoded else ""
-    print(f"Hasil: ASLI / TERVERIFIKASI{note} — tanda tangan valid, "
-          "isi cocok, dan metadata cocok dengan foto")
+    note = " (file re-encoded, same content)" if re_encoded else ""
+    print(f"Result: REAL / VERIFIED{note} — signature valid, "
+          "content matches, and metadata matches the photo")
     raise SystemExit(0)
 
 

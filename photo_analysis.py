@@ -1,29 +1,29 @@
-"""Analisis foto otomatis — supaya kondisi foto tidak lagi diisi manual.
+"""Automatic photo analysis — so photo conditions no longer have to be entered manually.
 
-Sebelumnya `verify_image.py` / `verify_signed.py` / `make_qr.py` meminta
-`--weather`, `--lighting`, `--road`, `--tod`, `--env` diketik manual.
-Itu lubang terbesar: siapa pun bisa mengetik nilai yang cocok dengan
-QR-nya, lalu lolos. Modul ini menebak kondisi itu dari gambarnya
-sendiri (Pillow + numpy, tanpa model ML), lengkap dengan confidence.
+Previously `verify_image.py` / `verify_signed.py` / `make_qr.py` asked for
+`--weather`, `--lighting`, `--road`, `--tod`, `--env` to be typed manually.
+That was the biggest hole: anyone could type values matching their QR
+and pass. This module guesses those conditions from the image itself
+(Pillow + numpy, no ML model), with confidence scores.
 
-Yang ditebak:
-- lighting  : BRIGHT / DIM / DARK dari luminansi rata-rata + langit
-- weather   : CLR / CLD / OVC / DRK dari langit (biru, terang, jenuh)
-- road      : True / False / None dari piksel abu-abu di setengah bawah
-- environment: OUTDOOR / None (OUTDOOR kalau langit terdeteksi)
-- time_of_day: hanya dari EXIF (jam tidak bisa ditebak dari terang
-  saja — siang AM vs PM tidak bisa dibedakan dari gambar)
-- device    : hanya dari EXIF (dicocokkan ke DEVICE_MAP)
+What is guessed:
+- lighting  : BRIGHT / DIM / DARK from mean luminance + sky
+- weather   : CLR / CLD / OVC / DRK from the sky (blue, bright, saturated)
+- road      : True / False / None from gray pixels in the bottom half
+- environment: OUTDOOR / None (OUTDOOR when the sky is detected)
+- time_of_day: only from EXIF (time cannot be guessed from brightness
+  alone — AM vs PM cannot be told apart from the image)
+- device    : only from EXIF (matched against DEVICE_MAP)
 
-Aturan jujur modul ini: kalau tidak yakin, kembalikan None, bukan
-tebakan. `None` membuat validator melewati cek itu, bukan memalsukan
-hasil. Confidence dicetak supaya pemakai tahu seberapa kuat tebakannya.
+This module's honest rule: when unsure, return None, not a guess.
+`None` makes the validator skip that check instead of faking a result.
+Confidence is printed so the user knows how strong the guess is.
 
-Batasan: ini heuristik warna/cahaya, bukan pengenal cuaca beneran.
-Langit mendung vs cerah, jalan aspal vs tanah abu-abu, dan foto
-indoor vs outdoor gelap masih bisa salah — makanya ada confidence
-dan None. Untuk akurasi lebih tinggi, langkah berikutnya adalah
-model ML / API analisis gambar, bukan heuristik.
+Limitation: this is a color/light heuristic, not a real weather
+recognizer. Cloudy vs clear sky, asphalt road vs gray ground, and dark
+indoor vs outdoor photos can still be wrong — hence confidence and
+None. For higher accuracy, the next step is an ML model / image-analysis
+API, not heuristics.
 """
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ from validator_qr import read_exif_from_path
 
 
 def _sky_stats(arr):
-    """Statistik seperempat atas gambar (daerah langit)."""
+    """Statistics of the top quarter of the image (sky area)."""
     import numpy as np
 
     h = arr.shape[0]
@@ -75,7 +75,7 @@ def analyze_photo(image_path: str | Path) -> dict:
 
     sky = _sky_stats(arr)
 
-    # Piksel abu-abu (aspal) di setengah bawah gambar
+    # Gray pixels (asphalt) in the bottom half of the image
     bottom_lum = lum[h // 2:]
     bottom_mx = mx[h // 2:]
     bottom_mn = mn[h // 2:]
@@ -101,7 +101,7 @@ def analyze_photo(image_path: str | Path) -> dict:
     elif sky["bright_ratio"] >= 0.5 and sky["mean_saturation"] < 0.25:
         weather, weather_conf = "CLD", 0.6
     elif sky["mean_saturation"] < 0.15 and sky["blue_ratio"] < 0.05:
-        # Langit abu-abu / mendung: tidak biru, tidak terang, jenuh rendah
+        # Gray / overcast sky: not blue, not bright, low saturation
         weather, weather_conf = "CLD", 0.6
     elif sky["blue_ratio"] >= 0.05:
         weather, weather_conf = "CLD", 0.55
@@ -122,7 +122,7 @@ def analyze_photo(image_path: str | Path) -> dict:
     else:
         road, road_conf = None, 0.0
 
-    # --- time of day & device: hanya dari EXIF ---
+    # --- time of day & device: EXIF only ---
     exif = read_exif_from_path(path)
     time_of_day = None
     device_code = None
@@ -166,11 +166,11 @@ def analyze_photo(image_path: str | Path) -> dict:
 
 
 def auto_context(image_path: str | Path, overrides: dict | None = None) -> dict:
-    """Gabungkan analisis otomatis + nilai yang diketik manual.
+    """Combine automatic analysis + manually entered values.
 
-    `overrides`: nilai eksplisit dari CLI (None = tidak diisi).
-    Nilai manual menang atas tebakan otomatis. Kalau tebakan tidak
-    yakin (None), field itu dibiarkan None supaya validator melewatinya.
+    `overrides`: explicit values from the CLI (None = not given).
+    Manual values win over automatic guesses. If a guess is
+    uncertain (None), the field is left None so the validator skips it.
     """
     analysis = analyze_photo(image_path)
     overrides = overrides or {}

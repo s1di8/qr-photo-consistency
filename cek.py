@@ -1,16 +1,17 @@
-"""Cek gambar + QR, jawabannya cuma satu baris: ASLI / PALSU / MERAGUKAN.
+"""Check image + QR, the answer is just one line: REAL / FAKE / UNCERTAIN.
 
-Cara pakai (paling gampang):
-    python3 cek.py foto.jpg foto.qr.png
-    python3 cek.py foto.jpg "V2|...isi QR..."
-    python3 cek.py https://contoh.com/foto.jpg https://contoh.com/foto.qr.png
+Usage (easiest):
+    python3 cek.py photo.jpg photo.qr.png
+    python3 cek.py photo.jpg "V2|...QR content..."
+    python3 cek.py https://example.com/photo.jpg https://example.com/photo.qr.png
 
-Gambar bisa file lokal atau URL. QR bisa file PNG/JPG, URL, file .txt,
-atau teks mentah. V1 dan V2 dikenali otomatis; kunci publik dicari
-sendiri (public.pem, kalau tidak ada pakai demo-public.pem).
+The image can be a local file or a URL. The QR can be a PNG/JPG file,
+a URL, a .txt file, or raw text. V1 and V2 are detected automatically;
+the public key is found on its own (public.pem, falling back to
+demo-public.pem).
 
-Keluar: ASLI -> kode 0, yang lain -> kode 1.
-Tambah --detail untuk melihat output lengkap pemeriksaannya.
+Exit: REAL -> code 0, anything else -> code 1.
+Add --detail to see the full check output.
 """
 from __future__ import annotations
 
@@ -28,7 +29,7 @@ def is_url(value: str) -> bool:
 
 
 def resolve_qr(value: str) -> str | None:
-    """Baca isi QR dari file PNG/JPG, URL, file .txt, atau teks mentah."""
+    """Read QR content from a PNG/JPG file, URL, .txt file, or raw text."""
     if is_url(value):
         if value.lower().endswith((".png", ".jpg", ".jpeg")):
             from qr_scan import decode_qr_url
@@ -56,23 +57,23 @@ def find_public_key() -> Path | None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Cek asli/palsu gambar + QR")
-    parser.add_argument("gambar", help="File gambar atau URL gambar")
-    parser.add_argument("qr", help="File/URL/teks QR")
+    parser = argparse.ArgumentParser(description="Check whether an image + QR is real or fake")
+    parser.add_argument("gambar", help="Image file or image URL")
+    parser.add_argument("qr", help="QR file/URL/text")
     parser.add_argument("--detail", action="store_true",
-                        help="Tampilkan output lengkap pemeriksaan")
+                        help="Show the full check output")
     args = parser.parse_args()
 
     qr_text = resolve_qr(args.qr)
     if not qr_text:
-        print("PALSU — QR tidak bisa dibaca")
+        print("FAKE — QR could not be read")
         raise SystemExit(1)
 
     if qr_text.startswith("V2|"):
         script, extra = "verify_signed.py", []
         key = find_public_key()
         if key is None:
-            print("MERAGUKAN — kunci publik tidak ditemukan (public.pem)")
+            print("UNCERTAIN — public key not found (public.pem)")
             raise SystemExit(1)
         extra = ["--public-key", str(key)]
     else:
@@ -87,25 +88,25 @@ def main() -> None:
         print(result.stdout, end="")
         print(result.stderr, end="", file=sys.stderr)
 
-    verdict, reason = "MERAGUKAN", ""
+    verdict, reason = "UNCERTAIN", ""
     for line in result.stdout.splitlines():
-        if line.startswith("Hasil:"):
-            text = line[len("Hasil:"):].strip()
-            if text.startswith("ASLI"):
-                verdict = "ASLI"
-            elif "DIPALSUKAN" in text:
-                verdict = "PALSU"
-            elif "MERAGUKAN" in text:
-                verdict = "MERAGUKAN"
-            elif "FORMAT QR SALAH" in text:
-                verdict = "FORMAT QR SALAH"
+        if line.startswith("Result:"):
+            text = line[len("Result:"):].strip()
+            if text.startswith("REAL"):
+                verdict = "REAL"
+            elif "FAKE" in text:
+                verdict = "FAKE"
+            elif "UNCERTAIN" in text:
+                verdict = "UNCERTAIN"
+            elif "INVALID QR FORMAT" in text:
+                verdict = "INVALID QR FORMAT"
             reason = text.split("—", 1)[-1].strip() if "—" in text else text
             break
-    if verdict == "MERAGUKAN" and not reason and result.stdout.strip():
+    if verdict == "UNCERTAIN" and not reason and result.stdout.strip():
         reason = result.stdout.strip().splitlines()[-1]
 
-    print(verdict if not reason or verdict == "ASLI" else f"{verdict} — {reason}")
-    raise SystemExit(0 if verdict == "ASLI" else 1)
+    print(verdict if not reason or verdict == "REAL" else f"{verdict} — {reason}")
+    raise SystemExit(0 if verdict == "REAL" else 1)
 
 
 if __name__ == "__main__":

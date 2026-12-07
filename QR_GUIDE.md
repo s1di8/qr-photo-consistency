@@ -1,135 +1,135 @@
-# QR untuk Setiap Gambar yang Diupload
+# QR for Every Uploaded Image
 
-## Cara paling gampang — dua perintah saja
+## The easiest way — just two commands
 
 ```bash
-python3 buat.py foto.jpg              # pic jadi QR (foto.qr.png + foto.qr.txt)
-python3 cek.py foto.jpg foto.qr.png   # ASLI / PALSU / MERAGUKAN
+python3 buat.py photo.jpg              # pic becomes QR (photo.qr.png + photo.qr.txt)
+python3 cek.py photo.jpg photo.qr.png  # REAL / FAKE / UNCERTAIN
 ```
 
-`buat.py` bikin QR V2 yang ditandatangani (kunci dibuat otomatis
-kalau belum ada). `cek.py` nerima gambar file atau URL, QR file PNG,
-URL, file .txt, atau teks mentah — V1/V2 dikenali otomatis, kunci
-publik dicari sendiri. Tambah `--detail` kalau mau lihat pemeriksaan
-lengkapnya. Detail tiap langkah ada di bawah; file-file lama
+`buat.py` creates a signed V2 QR (keys are created automatically
+if missing). `cek.py` accepts an image file or URL, and a QR as a PNG
+file, URL, .txt file, or raw text — V1/V2 are detected automatically,
+and the public key is found on its own. Add `--detail` to see the
+full check output. Each step is detailed below; the older scripts
 (`make_qr.py`, `sign_qr.py`, `verify_image.py`, `verify_signed.py`)
-tetap bisa dipakai.
+still work.
 
-## Idenya, singkat
+## The idea, briefly
 
-Gambar dan latarnya beda-beda, hasilnya juga beda. QR menyimpan
-metadata gambar itu — device, 3 warna dominan, jalan ada/tidak,
-cuaca, tanggal, jam — dalam format V1:
+Images and their backgrounds differ, and so do the results. The QR stores
+that image's metadata — device, 3 dominant colors, road present/absent,
+weather, date, time — in V1 format:
 
 ```
 <device>|<hex_1>|<hex_2>|<hex_3>|<R1/R0>|<weather>|<DDMMYYYY>|<HHMM>
 ```
 
-Contoh, gambar panen padi:
+Example, the rice harvest image:
 ```
 RMX750|#947421|#AADEE0|#423B15|R0|CLR|07122026|1030
 ```
-Artinya: device RMX750, warna emas (O), biru (B), coklat gelap (R),
-tidak ada jalan (R0), cuaca cerah (CLR), 07-12-2026 jam 10:30.
+Meaning: device RMX750, gold (O), blue (B), dark brown (R) colors,
+no road (R0), clear weather (CLR), 07-12-2026 at 10:30.
 
-## Analisis foto otomatis (baru)
+## Automatic photo analysis (new)
 
-Sejak update ini, cuaca, cahaya, jalan, lingkungan, device, dan jam
-tidak perlu lagi diketik manual — ditebak otomatis dari gambarnya
-(`photo_analysis.py`, Pillow + numpy, tanpa model ML):
+Since this update, weather, lighting, road, environment, device, and time
+no longer need to be typed manually — they are guessed automatically from
+the image (`photo_analysis.py`, Pillow + numpy, no ML model):
 
 ```bash
-# Tanpa flag manual sama sekali:
-python3 make_qr.py --image foto.jpg --output foto.qr.png
-python3 verify_image.py --image foto.jpg --qr "..."
-python3 verify_signed.py --image foto.jpg --qr-file qr-v2.txt --public-key public.pem
+# No manual flags at all:
+python3 make_qr.py --image photo.jpg --output photo.qr.png
+python3 verify_image.py --image photo.jpg --qr "..."
+python3 verify_signed.py --image photo.jpg --qr-file qr-v2.txt --public-key public.pem
 ```
 
-Yang ditebak: lighting (BRIGHT/DIM/DARK dari luminansi), weather
-(CLR/CLD/DRK dari langit), road (piksel abu-abu di bawah), environment
-(OUTDOOR kalau langit terdeteksi), device + jam (hanya dari EXIF).
-Nilai yang diketik manual menang atas tebakan otomatis.
+What is guessed: lighting (BRIGHT/DIM/DARK from luminance), weather
+(CLR/CLD/DRK from the sky), road (gray pixels at the bottom), environment
+(OUTDOOR when the sky is detected), device + time (EXIF only).
+Manually typed values win over automatic guesses.
 
-Aturan jujur: kalau tidak yakin, hasilnya `None` dan cek itu
-dilewati — bukan ditebak asal. Jam AM vs PM tidak bisa dibedakan
-dari gambar tanpa EXIF, jadi cek jam dilewati kalau tidak ada EXIF.
-Test-nya ada di `test_photo_analysis.py` (5 test).
+Honest rule: when unsure, the result is `None` and that check is
+skipped — not guessed at random. AM vs PM cannot be told apart from
+an image without EXIF, so the time check is skipped when there is no EXIF.
+Tests are in `test_photo_analysis.py` (5 tests).
 
-## Alur upload — pic jadi QR, dari QR ketahuan asli/palsu
+## Upload flow — pic becomes QR, from the QR you can tell real/fake
 
-Alurnya tiga langkah, tanpa mengetik isi QR manual:
+The flow is three steps, without typing QR content manually:
 
-1. **Buat QR dari gambar**
+1. **Create a QR from the image**
    ```bash
-   python3 make_qr.py --image foto.jpg --output foto.qr.png
-   # atau yang ditandatangani (V2):
-   python3 sign_qr.py --image foto.jpg --output foto.qr.png --public-key public.pem
+   python3 make_qr.py --image photo.jpg --output photo.qr.png
+   # or the signed one (V2):
+   python3 sign_qr.py --image photo.jpg --output photo.qr.png --public-key public.pem
    ```
-   Simpan QR itu bersama gambarnya. Isi QR-nya juga bisa disimpan
-   sebagai `foto.qr.txt` supaya gampang dibaca mesin.
+   Keep that QR together with the image. The QR content can also be saved
+   as `photo.qr.txt` so machines can read it easily.
 
-2. **Scan QR-nya, cek gambarnya**
+2. **Scan the QR, check the image**
    ```bash
-   # V1 — scan file QR, cek gambar lokal:
-   python3 verify_image.py --image foto.jpg --qr-image foto.qr.png
+   # V1 — scan the QR file, check a local image:
+   python3 verify_image.py --image photo.jpg --qr-image photo.qr.png
 
-   # V2 — scan file QR, cek tanda tangan + hash + logis:
-   python3 verify_signed.py --image foto.jpg --qr-image foto.qr.png \
+   # V2 — scan the QR file, check signature + hash + logic:
+   python3 verify_signed.py --image photo.jpg --qr-image photo.qr.png \
        --public-key public.pem
 
-   # Langsung dari URL tujuan (gambar + QR di-download, lalu dicek):
-   python3 verify_signed.py --url https://contoh.com/foto.jpg \
-       --qr-image https://contoh.com/foto.qr.png --public-key public.pem
+   # Directly from the destination URL (image + QR are downloaded, then checked):
+   python3 verify_signed.py --url https://example.com/photo.jpg \
+       --qr-image https://example.com/photo.qr.png --public-key public.pem
    ```
-   `--qr-image` menerima file lokal atau URL gambar QR; isinya
-   dibaca pakai OpenCV (`qr_scan.py`), jadi tidak ada lagi ketik
-   manual isi QR yang panjang. `--qr` / `--qr-file` tetap bisa
-   dipakai kalau isi QR-nya sudah ada sebagai teks.
+   `--qr-image` accepts a local file or a QR image URL; its content
+   is read with OpenCV (`qr_scan.py`), so there is no more manual
+   typing of long QR content. `--qr` / `--qr-file` still work
+   if the QR content is already available as text.
 
-3. **Baca hasilnya**
+3. **Read the result**
 
-   | Label | Arti | Kesimpulan |
+   | Label | Meaning | Conclusion |
    |---|---|---|
-   | `CONSISTENT` | Semua field QR cocok dengan gambar | **ASLI / COCOK** |
-   | `DATA_ANOMALY` | Ada field yang `null` / tidak cocok | **MERAGUKAN** — cek field yang tercantum |
-   | `MALFORMED_FORMAT` | Jumlah field QR salah | **FORMAT QR SALAH** |
+   | `CONSISTENT` | All QR fields match the image | **REAL / MATCH** |
+   | `DATA_ANOMALY` | A field is `null` / does not match | **UNCERTAIN** — check the listed field |
+   | `MALFORMED_FORMAT` | Wrong QR field count | **INVALID QR FORMAT** |
 
-   `verify_image.py` keluar dengan kode 0 kalau cocok, 1 kalau tidak,
-   jadi bisa dipakai sebagai gate di proses upload / CI.
+   `verify_image.py` exits with code 0 on a match, 1 otherwise,
+   so it can be used as a gate in an upload / CI process.
 
-   Untuk V2 (`verify_signed.py`), hasilnya lebih tegas:
-   **ASLI / TERVERIFIKASI** (tanda tangan valid, isi cocok),
-   **DIPALSUKAN** (gambar diubah atau QR diubah),
-   **MERAGUKAN** (tanda tangan valid tapi metadata tidak cocok).
+   For V2 (`verify_signed.py`), the results are stricter:
+   **REAL / VERIFIED** (valid signature, content matches),
+   **FAKE** (image changed or QR changed),
+   **UNCERTAIN** (valid signature but metadata does not match).
 
-## Contoh palsu / tidak cocok
+## Fake / mismatched examples
 
-Ubah satu field saja, misalnya cuaca di QR jadi `DRK` (gelap) padahal
-fotonya siang terang, atau warnanya diganti — hasilnya jadi
-`DATA_ANOMALY`, dan field yang gagal tercantum sebagai `null`.
+Change just one field — for example the weather in the QR to `DRK` (dark)
+even though the photo is bright daylight, or change a color — and the result
+becomes `DATA_ANOMALY`, with the failing field listed as `null`.
 
 ```bash
-# Contoh: QR yang sama, tapi cuaca dipalsukan jadi DRK
-python3 verify_image.py --image foto.jpg \
+# Example: the same QR, but the weather is forged to DRK
+python3 verify_image.py --image photo.jpg \
     --qr "RMX750|#947421|#AADEE0|#423B15|R0|DRK|07122026|1030" \
     --weather CLR --lighting BRIGHT --road false --tod DAY_AM
-# -> MERAGUKAN / TIDAK COCOK, weather: null
+# -> UNCERTAIN / MISMATCH, weather: null
 ```
 
-## Batasan — baca ini dulu
+## Limitations — read this first
 
-Yang dicek di sini adalah **kecocokan logis** antara QR dan kondisi
-foto, bukan bukti forensik bahwa foto itu asli:
+What is checked here is the **logical match** between the QR and the
+photo conditions, not forensic proof that the photo is real:
 
-- QR di format ini adalah teks biasa, tanpa tanda tangan digital.
-  Orang yang tahu formatnya bisa membuat QR yang cocok dengan foto
-  yang sudah diedit.
-- Validator tidak mendeteksi manipulasi gambar, gambar sintetis,
-  atau metadata yang dipalsukan.
-- Gambar lukisan / gambar tanpa EXIF tidak punya device, tanggal,
-  atau jam asli — nilai itu harus diisi manual sebagai contoh,
-  dan hasilnya hanya sebatas kecocokan contoh tersebut.
+- The QR in this format is plain text, without a digital signature.
+  Anyone who knows the format can create a QR that matches an
+  edited photo.
+- The validator does not detect image manipulation, synthetic images,
+  or forged metadata.
+- Paintings / images without EXIF have no real device, date,
+  or time — those values must be filled in manually as examples,
+  and the result is only as good as the match of those examples.
 
-Untuk bukti yang lebih kuat di versi berikutnya, yang dibutuhkan
-adalah tanda tangan kriptografi atas payload QR + hash gambar,
-bukan hanya kecocokan field.
+For stronger proof in a later version, what is needed is a
+cryptographic signature over the QR payload + image hash,
+not just field matching.
