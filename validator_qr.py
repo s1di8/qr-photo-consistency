@@ -1,25 +1,23 @@
 ```python
 """
-QR photo consistency validator.
+QR Photo Consistency Validator (V1).
+
+A lightweight, standard-library-only Python validator that checks logical
+consistency between QR metadata and the visual context of a photograph.
 
 QR format (HEX_COUNT = 3 -> 8 fields):
     <device_code>|<hex_1>|<hex_2>|<hex_3>|<R1/R0>|<weather>|<DDMMYYYY>|<HHMM>
 
-Note: This checks CONSISTENCY (QR content vs. photo context), not authenticity.
+Important: This tool validates logical CONSISTENCY between QR metadata and photo
+conditions. It does not verify image authenticity or detect manipulation.
 """
 from __future__ import annotations
 
 import colorsys
 from collections import Counter
 from datetime import datetime
-from pathlib import Path
 
-try:
-    from PIL import ExifTags, Image
-    HAS_PIL = True
-except ImportError:
-    HAS_PIL = False
-
+VERSION = "V1"
 NULL = "null"
 
 # Number of HEX color slots in the QR string. Change as needed (e.g., 2, 4, etc.).
@@ -92,36 +90,47 @@ DEVICE_MAP = {
 }
 
 WEATHER_MAP = {
-    # Bright / sunny
-    "CLR": "Clear",
+    # Bright / hot / sunny (Outdoor)
+    "CLR": "Clear sky",
+    "SP": "Scorching heat",
     "RNH": "Sunshower (Rain with sunlight)",
-    # Cloudy & atmospheric
+    # Cloudy, wind & atmospheric (Outdoor)
     "CLD": "Cloudy",
-    "OVC": "Overcast",
+    "OVC": "Heavy overcast",
     "FG": "Foggy",
-    "DS": "Dust storm",
-    # Rain & extreme
+    "HZ": "Haze / Dense smoke",
+    "DS": "Dust storm (Arid / Middle East)",
+    "SS": "Sandstorm",
+    "WND": "Windy (Dry strong wind)",
+    # Rain & storm (Outdoor)
     "DRZ": "Drizzle",
     "RN": "Rain",
     "RNW": "Windy rain",
     "RNS": "Storm rain",
-    "RNSW": "Snow rain",
+    "RNT": "Thunderstorm",
     "RNF": "Flood rain",
-    # Dark / indoor (retained for indoor exemption)
-    "DRK": "Dark / Night",
-    "DRKR": "Dark indoor (Room)",
+    # Cold, snow & extreme (Outdoor)
+    "SN": "Snowfall",
+    "RNSW": "Snow rain",
+    "HL": "Hailstorm",
+    "ASH": "Volcanic ash fall",
+    # Night & Indoor
+    "DRK": "Dark / Night (Outdoor)",
+    "DRKR": "Dark room (Indoor)",
+    "INDR": "Lit room (Indoor)",
 }
 
-# Weather codes compatible with bright lighting (including sunshower)
-BRIGHT_WEATHER = {"CLR", "RNH"}
+# Weather codes compatible with bright lighting
+BRIGHT_WEATHER = {"CLR", "SP", "RNH", "INDR"}
 # Weather codes unlikely under bright glare
 DARK_OR_DIM_WEATHER = {
     "DRK", "DRKR",
-    "OVC", "FG", "DS",
-    "DRZ", "RN", "RNW", "RNS", "RNF",
+    "OVC", "FG", "HZ", "DS", "SS",
+    "DRZ", "RN", "RNW", "RNS", "RNT", "RNF",
+    "HL", "ASH",
 }
-# Indoor codes: outdoor time-window rules do not apply
-INDOOR_WEATHER = {"DRKR"}
+# Indoor codes: outdoor time-window rules do not apply & environment is INDOOR
+INDOOR_WEATHER = {"DRKR", "INDR"}
 # Weather codes strictly associated with nighttime (outdoor)
 NIGHT_ONLY_WEATHER = {"DRK"}
 
@@ -230,162 +239,69 @@ def build_qr(device_code, hexes, road, weather, date_str, ts) -> str:
     return "|".join([device_code, *hexes, road, weather, date_str, ts])
 
 
-def extract_photo_exif(photo_path: str | Path) -> dict:
-    """
-    Auto-extract camera Make/Model and capture DateTime from photo EXIF metadata.
-    Requires Pillow (`pip install pillow`).
-    """
-    if not HAS_PIL:
-        raise RuntimeError("Pillow is not installed. Run: pip install pillow")
-
-    path = Path(photo_path)
-    if not path.is_file():
-        raise FileNotFoundError(f"Photo file not found: {path}")
-
-    with Image.open(path) as img:
-        raw_exif = img.getexif()
-
-    if not raw_exif:
-        return {"has_exif": False, "camera_model": None, "captured_at": None}
-
-    exif_named = {ExifTags.TAGS.get(k, k): v for k, v in raw_exif.items()}
-    make = str(exif_named.get("Make", "")).strip()
-    model = str(exif_named.get("Model", "")).strip()
-    camera_model = f"{make} {model}".strip() or None
-
-    dt_raw = exif_named.get("DateTimeOriginal") or exif_named.get("DateTime")
-    captured_at = None
-    if isinstance(dt_raw, str):
-        try:
-            captured_at = datetime.strptime(dt_raw.strip(), "%Y:%m:%d %H:%M:%S")
-        except ValueError:
-            captured_at = None
-
-    return {
-        "has_exif": True,
-        "camera_model": camera_model,
-        "captured_at": captured_at,
-    }
-
-
-def analyze_photo_visuals(photo_path: str | Path, top_k: int = HEX_COUNT) -> dict:
-    """
-    Automatically analyze an image file to extract:
-    - top_k dominant color codes (K/W/X/O/Y/R/G/B)
-    - lighting condition ("BRIGHT" | "DIM" | "DARK") from average luminance
-    """
-    if not HAS_PIL:
-        raise RuntimeError("Pillow is not installed. Run: pip install pillow")
-
-    path = Path(photo_path)
-    if not path.is_file():
-        raise FileNotFoundError(f"Photo file not found: {path}")
-
-    with Image.open(path) as img:
-        # Downscale image for fast processing and extract dominant color palette
-        rgb_img = img.convert("RGB").resize((128, 128))
-        pixels = list(rgb_img.getdata())
-
-        # Compute average brightness (0..255) to classify BRIGHT / DIM / DARK
-        avg_luma = sum(0.299 * r + 0.587 * g + 0.114 * b for r, g, b in pixels) / len(pixels)
-        if avg_luma >= 145:
-            lighting = "BRIGHT"
-        elif avg_luma >= 65:
-            lighting = "DIM"
-        else:
-            lighting = "DARK"
-
-        # Quantize colors into 12 main clusters and map to dominant color codes
-        quantized = rgb_img.quantize(colors=12, method=Image.Quantize.MEDIANCUT).convert("RGB")
-        color_counts = Counter(quantized.getdata())
-
-        dominant_codes: list[str] = []
-        for (r, g, b), _count in color_counts.most_common():
-            hex_code = f"#{r:02X}{g:02X}{b:02X}"
-            dom = dominant_rgb_hex(hex_code)
-            if dom != NULL and dom not in dominant_codes:
-                dominant_codes.append(dom)
-            if len(dominant_codes) == top_k:
-                break
-
-        # Pad with the top dominant color if the image has very low color variance
-        if dominant_codes:
-            while len(dominant_codes) < top_k:
-                dominant_codes.append(dominant_codes[0])
-        else:
-            dominant_codes = ["X"] * top_k
-
-    return {
-        "dominant_rgb": tuple(dominant_codes),
-        "lighting": lighting,
-        "avg_luminance": round(avg_luma, 1),
-    }
-
-
 # --------------------------------------------------------------- Main function
 def check_qr_photo(
     qr_raw: str,
-    photo_rgb: tuple[str, ...] | list[str] | None = None,
-    photo_weather: str = "CLR",
-    photo_lighting: str | None = None,
+    photo_rgb: tuple[str, ...] | list[str],
+    photo_weather: str,
+    photo_lighting: str = "BRIGHT",
     photo_road: bool | None = None,
-    photo_time_of_day: str | None = None,
-    photo_path: str | Path | None = None,
+    photo_time_of_day: str | tuple[int, int] | None = None,
+    photo_environment: str | None = None,
+    photo_exif: dict | None = None,
     exif_tolerance_minutes: int = 5,
 ) -> dict:
     """
     photo_rgb              : HEX_COUNT dominant photo color codes in any order,
-                             e.g. ("K", "O", "X"). If None and photo_path is provided,
-                             automatically extracted from image pixels.
-    photo_weather          : weather code from photo analysis, e.g. "DRK"
-    photo_lighting         : "BRIGHT" | "DIM" | "DARK" (auto-detected if None & photo_path is given)
+                             e.g. ("K", "O", "X")
+    photo_weather          : weather code from photo analysis, e.g. "RNH"
+    photo_lighting         : "BRIGHT" | "DIM" | "DARK"
     photo_road             : True/False if road presence is known, None to skip check
-    photo_time_of_day      : "DAY_AM" | "DAY_PM" | "NIGHT_PM" | "NIGHT_AM"
-                             (None to skip time-of-day check)
-    photo_path             : optional path to image file for automatic EXIF & visual check
-    exif_tolerance_minutes : allowed time diff (minutes) between QR and photo EXIF
+    photo_time_of_day      : "DAY_AM" | "DAY_PM" | "NIGHT_PM" | "NIGHT_AM",
+                             or a V0 (start, end) hour tuple e.g. (18, 5),
+                             or None to skip time-of-day check
+    photo_environment      : "INDOOR" | "OUTDOOR" (optional cross-check; None to infer from weather)
+    photo_exif             : optional dict supplied by external EXIF reader, e.g.
+                             {"camera_model": "Realme RMX750", "captured_at": "2026:12:07 09:30:00"}
+    exif_tolerance_minutes : allowed time diff (minutes) between QR and external EXIF
     """
-    # 0. Optional auto EXIF & visual extraction from actual photo file
-    exif_data = extract_photo_exif(photo_path) if photo_path is not None else None
-    visual_data = analyze_photo_visuals(photo_path) if photo_path is not None else None
-
-    if photo_rgb is None:
-        if visual_data is not None:
-            photo_rgb = visual_data["dominant_rgb"]
-        else:
-            raise ValueError("photo_rgb is required when photo_path is not provided")
-
-    if photo_lighting is None:
-        photo_lighting = visual_data["lighting"] if visual_data is not None else "BRIGHT"
-
     if len(photo_rgb) != HEX_COUNT:
         raise ValueError(f"photo_rgb must contain {HEX_COUNT} color codes")
 
     hex_names = [f"hex_{i}" for i in range(1, HEX_COUNT + 1)]
     empty = {
         k: NULL
-        for k in ["device", "device_info", *hex_names, "road", "weather", "date", "timestamp"]
+        for k in [
+            "device", "device_info", *hex_names,
+            "road", "environment", "weather", "weather_desc", "date", "timestamp",
+        ]
     }
 
     parts = [p.strip() for p in str(qr_raw).split("|")]
     if len(parts) != HEX_COUNT + 5:
-        return {"consistent": False, "label": "MALFORMED_FORMAT", "detail": empty}
+        return {"version": VERSION, "consistent": False, "label": "MALFORMED_FORMAT", "detail": empty}
 
     device_code = parts[0].upper()
     hex_list = parts[1:1 + HEX_COUNT]
     road, weather, date_str, ts = parts[1 + HEX_COUNT:]
 
-    # 1. Device (Direct codes: mobile model or PC processor + auto EXIF check)
+    # 1. Device (Direct codes: mobile model or PC processor + optional external EXIF check)
     if device_code in DEVICE_MAP:
         device = device_code
-        device_info = DEVICE_MAP[device_code]
+        spec = DEVICE_MAP[device_code]
+        device_info = {
+            "type": spec["type"],
+            "model": spec["model"],
+            "processor": spec["processor"],
+        }
 
-        if exif_data is not None and device_info["type"] == "MOBILE":
-            cam_lower = (exif_data["camera_model"] or "").lower()
-            keywords = device_info.get("exif_keywords", ())
-            if not exif_data["has_exif"] or not any(kw in cam_lower for kw in keywords):
+        if photo_exif is not None and spec["type"] == "MOBILE":
+            cam_model = photo_exif.get("camera_model")
+            cam_lower = str(cam_model or "").lower()
+            keywords = spec.get("exif_keywords", ())
+            if not cam_model or not any(kw in cam_lower for kw in keywords):
                 device = NULL
-                device_info = f"EXIF mismatch (photo: {exif_data['camera_model'] or 'No EXIF'})"
+                device_info = f"EXIF mismatch (photo: {cam_model or 'No EXIF'})"
     else:
         device = NULL
         device_info = "Device not found"
@@ -402,47 +318,85 @@ def check_qr_photo(
         else:
             hex_out.append(NULL)
 
-    # 3. Road flag
+    # 3. Road flag & Indoor/Outdoor environment consistency
     road_up = road.upper()
     road_out = road_up if road_up in ROAD_FLAG else NULL
     if road_out != NULL and photo_road is not None and ROAD_FLAG[road_up] != photo_road:
         road_out = NULL
 
+    weather_up = weather.upper()
+    env_up = photo_environment.strip().upper() if photo_environment else None
+    if env_up is not None and env_up not in {"INDOOR", "OUTDOOR"}:
+        raise ValueError("photo_environment must be 'INDOOR', 'OUTDOOR', or None")
+
+    # Indoor photos cannot legitimately have a public road flag R1
+    if road_out == "R1" and (weather_up in INDOOR_WEATHER or env_up == "INDOOR"):
+        road_out = NULL
+
     # 4. Date
     date_out = date_str if is_valid_date(date_str) else NULL
 
-    # 5. Timestamp (supports DAY_AM/DAY_PM/NIGHT_PM/NIGHT_AM and indoor exemption)
+    # 5. Timestamp (supports DAY_AM/DAY_PM/NIGHT_PM/NIGHT_AM, V0 tuple, and indoor exemption)
     hour = parse_hour(ts)
     ts_out = ts if hour is not None else NULL
-    weather_up = weather.upper()
-    tod_up = photo_time_of_day.strip().upper().replace(" ", "_") if photo_time_of_day else None
 
-    if tod_up is not None and tod_up not in TIME_OF_DAY_RANGES:
-        raise ValueError(
-            "photo_time_of_day must be 'DAY_AM', 'DAY_PM', 'NIGHT_PM', 'NIGHT_AM', or None"
-        )
+    hour_range: tuple[int, int] | None = None
+    tod_up: str | None = None
+    if isinstance(photo_time_of_day, tuple):
+        hour_range = photo_time_of_day
+    elif isinstance(photo_time_of_day, str):
+        tod_up = photo_time_of_day.strip().upper().replace(" ", "_")
+        if tod_up not in TIME_OF_DAY_RANGES:
+            raise ValueError(
+                "photo_time_of_day must be 'DAY_AM', 'DAY_PM', 'NIGHT_PM', 'NIGHT_AM', a (start, end) tuple, or None"
+            )
+        hour_range = TIME_OF_DAY_RANGES[tod_up]
 
     if (
         ts_out != NULL
-        and tod_up is not None
+        and hour_range is not None
         and weather_up not in INDOOR_WEATHER
-        and not is_hour_in_range(hour, TIME_OF_DAY_RANGES[tod_up])
+        and not is_hour_in_range(hour, hour_range)
     ):
         ts_out = NULL
 
-    # 6. Weather & Lighting consistency
+    # 6. Weather, Environment (INDOOR/OUTDOOR) & Lighting consistency
     photo_weather_up = photo_weather.strip().upper()
     lighting_up = photo_lighting.strip().upper()
     weather_out = weather_up if weather_up in WEATHER_MAP else NULL
+    weather_desc = WEATHER_MAP[weather_out] if weather_out != NULL else NULL
+
     if weather_out != NULL:
+        inferred_env = "INDOOR" if weather_out in INDOOR_WEATHER else "OUTDOOR"
         if weather_out != photo_weather_up or not light_matches_weather(lighting_up, weather_out):
             weather_out = NULL
+            weather_desc = NULL
         elif tod_up in {"DAY_AM", "DAY_PM"} and weather_out in NIGHT_ONLY_WEATHER:
             weather_out = NULL
+            weather_desc = NULL
+        elif env_up is not None and env_up != inferred_env:
+            weather_out = NULL
+            weather_desc = NULL
 
-    # 6b. Auto EXIF Date & Timestamp cross-check (when photo_path is provided)
-    if exif_data is not None and date_out != NULL and ts_out != NULL:
-        captured_at = exif_data["captured_at"]
+    if weather_out != NULL:
+        environment_out = "INDOOR" if weather_out in INDOOR_WEATHER else "OUTDOOR"
+    else:
+        environment_out = NULL
+
+    # 6b. Optional external EXIF Date & Timestamp cross-check
+    if photo_exif is not None and date_out != NULL and ts_out != NULL:
+        raw_dt = photo_exif.get("captured_at")
+        captured_at: datetime | None = None
+        if isinstance(raw_dt, datetime):
+            captured_at = raw_dt
+        elif isinstance(raw_dt, str):
+            for fmt in ("%Y:%m:%d %H:%M:%S", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S"):
+                try:
+                    captured_at = datetime.strptime(raw_dt.strip(), fmt)
+                    break
+                except ValueError:
+                    continue
+
         if captured_at is None:
             date_out = NULL
             ts_out = NULL
@@ -460,86 +414,45 @@ def check_qr_photo(
         "device_info": device_info,
         **dict(zip(hex_names, hex_out)),
         "road": road_out,
+        "environment": environment_out,
         "weather": weather_out,
+        "weather_desc": weather_desc,
         "date": date_out,
         "timestamp": ts_out,
     }
 
     is_consistent = all(val != NULL for val in detail.values())
-    label = "CONSISTENT" if is_consistent else "INCONSISTENT"
+    label = "CONSISTENT" if is_consistent else "DATA_ANOMALY"
 
-    result = {
+    return {
+        "version": VERSION,
         "consistent": is_consistent,
         "label": label,
         "detail": detail,
     }
-    if visual_data is not None:
-        result["photo_auto_visuals"] = visual_data
-    if exif_data is not None:
-        result["exif_checked"] = {
-            "has_exif": exif_data["has_exif"],
-            "camera_model": exif_data["camera_model"],
-            "captured_at": exif_data["captured_at"].isoformat() if exif_data["captured_at"] else None,
-        }
-    return result
 
 
 # ------------------------------------------------------------------ Quick Test
 if __name__ == "__main__":
-    # Example 1: Consistent (Realme RMX750, clear morning 10:45 AM on a road)
     qr_valid = build_qr(
         device_code="RMX750",
-        hexes=["#1A1A1A", "#FFA500", "#808080"],  # K, O, X
+        hexes=["#0F0D0C", "#B5622A", "#485655"],  # K, O, X
         road="R1",
-        weather="CLR",
+        weather="RNH",
         date_str="07122026",
-        ts="1045",
+        ts="0930",
     )
     res_1 = check_qr_photo(
         qr_raw=qr_valid,
-        photo_rgb=("O", "K", "X"),
-        photo_weather="CLR",
+        photo_rgb=("K", "O", "X"),
+        photo_weather="RNH",
         photo_lighting="BRIGHT",
         photo_road=True,
         photo_time_of_day="DAY_AM",
+        photo_environment="OUTDOOR",
     )
-    print("Test 1 (Valid RMX750 DAY_AM):", res_1)
-
-    # Example 2: PC with explicit CPU/GPU (I7-13700K) + Indoor (DRKR)
-    qr_indoor = build_qr(
-        device_code="I7-13700K",
-        hexes=["#111111", "#EEEEEE", "#333333"],  # K, W, K
-        road="R0",
-        weather="DRKR",
-        date_str="07122026",
-        ts="1430",  # 02:30 PM, exempt due to indoor dark room
-    )
-    res_2 = check_qr_photo(
-        qr_raw=qr_indoor,
-        photo_rgb=("K", "W", "K"),
-        photo_weather="DRKR",
-        photo_lighting="DARK",
-        photo_road=False,
-        photo_time_of_day="NIGHT_PM",  # Exempt because DRKR is in INDOOR_WEATHER
-    )
-    print("Test 2 (PC I7-13700K Indoor):", res_2)
-
-    # Example 3: Inconsistent (Photo is DAY_AM, but QR timestamp is 02:15 PM / 14:15)
-    qr_mismatch = build_qr(
-        device_code="SM-S928",
-        hexes=["#1A1A1A", "#FFA500", "#808080"],  # K, O, X
-        road="R1",
-        weather="CLR",
-        date_str="07122026",
-        ts="1415",
-    )
-    res_3 = check_qr_photo(
-        qr_raw=qr_mismatch,
-        photo_rgb=("O", "K", "X"),
-        photo_weather="CLR",
-        photo_lighting="BRIGHT",
-        photo_road=True,
-        photo_time_of_day="DAY_AM",
-    )
-    print("Test 3 (Mismatch DAY_AM vs 14:15 PM):", res_3)
+    print("Version:", res_1["version"])
+    print("Consistent:", res_1["consistent"])
+    print("Label:", res_1["label"])
+    print("Details:", res_1["detail"])
 ```
