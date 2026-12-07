@@ -29,7 +29,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from validator_qr import DEVICE_MAP, read_exif_from_path
+from equipment import find_device_by_exif
+from validator_qr import read_exif_from_path
 
 
 def _sky_stats(arr):
@@ -140,12 +141,8 @@ def analyze_photo(image_path: str | Path) -> dict:
                     time_of_day = "NIGHT_AM"
             except (IndexError, ValueError):
                 time_of_day = None
-        cam = str(exif.get("camera_model") or "").lower()
-        if cam:
-            for code, spec in DEVICE_MAP.items():
-                if any(kw in cam for kw in spec.get("exif_keywords", ())):
-                    device_code = code
-                    break
+        cam = str(exif.get("camera_model") or "")
+        device_code = find_device_by_exif(cam) if cam else None
 
     return {
         "lighting": lighting,

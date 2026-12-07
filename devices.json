@@ -1,0 +1,48 @@
+{
+  "A7IV": {
+    "exif_keywords": [
+      "sony a7 iv",
+      "ilce-7m4",
+      "alpha 7 iv"
+    ],
+    "model": "Sony Alpha 7 IV",
+    "processor": "Sony BIONZ XR",
+    "type": "CAMERA"
+  },
+  "EOSR5": {
+    "exif_keywords": [
+      "canon eos r5",
+      "eos r5"
+    ],
+    "model": "Canon EOS R5",
+    "processor": "Canon DIGIC X",
+    "type": "CAMERA"
+  },
+  "GP8P": {
+    "exif_keywords": [
+      "pixel 8 pro",
+      "google pixel 8 pro"
+    ],
+    "model": "Google Pixel 8 Pro",
+    "processor": "Google Tensor G3",
+    "type": "MOBILE"
+  },
+  "IPH16PM": {
+    "exif_keywords": [
+      "iphone 16 pro max",
+      "iphone17,2"
+    ],
+    "model": "iPhone 16 Pro Max",
+    "processor": "Apple A18 Pro",
+    "type": "MOBILE"
+  },
+  "SM-S918": {
+    "type": "MOBILE",
+    "model": "Samsung Galaxy S23 Ultra",
+    "processor": "Snapdragon 8 Gen 2",
+    "exif_keywords": [
+      "sm-s918",
+      "s23 ultra"
+    ]
+  }
+}

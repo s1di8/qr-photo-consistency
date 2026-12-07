@@ -174,6 +174,25 @@ TIME_OF_DAY_RANGES = {
 
 ROAD_FLAG = {"R1": True, "R0": False}
 
+# Tambahan dari equipment registry (devices.json), kalau ada.
+# Device baru tidak perlu mengedit file ini — cukup daftarkan lewat
+# register_device.py (lihat equipment.py / EQUIPMENT.md).
+try:
+    import json as _json
+
+    _devices_path = Path(__file__).with_name("devices.json")
+    if _devices_path.exists():
+        _extra = _json.loads(_devices_path.read_text())
+        for _code, _spec in _extra.items():
+            DEVICE_MAP[str(_code).upper()] = {
+                "type": _spec.get("type", "MOBILE"),
+                "model": _spec.get("model", _code),
+                "processor": _spec.get("processor", ""),
+                "exif_keywords": tuple(_spec.get("exif_keywords", ())),
+            }
+except Exception:
+    pass
+
 # Dominant color codes:
 #   K black | W white | X gray | O orange | Y yellow | R red | G green | B blue
 BLACK_THRESHOLD = 50      # max channel below this -> black
