@@ -23,6 +23,8 @@ The tool exists because web3 scammers use fake/AI photos and claim they
 are real; catching that is the point. (Later, tying a wallet address to
 the photo/signature would make a scammer traceable on-chain.)
 
+> **Note:** This project is still in the testing phase — features, formats, and verdicts may change as development continues.
+
 ## Quick start — just two commands
 
 ```bash
