@@ -1,10 +1,17 @@
 """Create a signed V2 QR (Ed25519) for an image.
 
-V2 format (V2.1, since the hash fix):
-    V2|<V1 payload>|<image sha256>|<image phash>|<base64url signature>
+V2 format (V2.3, current):
+    V2|<V1 payload>|<image sha256>|<image phash>|<AI label>|<AI conf>|<AI method>|<base64url signature>
 
     V1 payload = <device>|<hex_1>|<hex_2>|<hex_3>|<R1/R0>|<weather>|<DDMMYYYY>|<HHMM>
-    signed message = "<V1 payload>|<sha256>|<phash>"
+    signed message = "<V1 payload>|<sha256>|<phash>|<AI label>|<AI conf>|<AI method>"
+
+The AI fields record what the DETECTOR said about the image at signing
+time (ai_detect.py) — never a claim typed by the signer. Label is
+AI (AI-generated), RL (real photo), or UN (uncertain); confidence is
+0.00-1.00; method is "vit" (the ML model) or "heur" (no model
+available, signals only). Older V2.1 codes without the AI fields are
+still accepted by verify_signed.py. Use --no-ai to sign a V2.1 code.
 
 Two hashes are used together:
 - SHA-256: exact file bytes. Match = file unchanged.
@@ -17,6 +24,9 @@ Why sign it? A V1 QR is plain text — anyone can make a QR that matches
 an AI-edited photo. In V2, changing the image content changes its hash,
 and the signature no longer matches. Without the private key, a forged
 QR cannot pass verification.
+
+The build_signed_qr() function below is importable (used by the web
+demo and tests); main() is only the CLI wrapper around it.
 
 Usage:
     # Create keys (once only, keep the private key safe!)
@@ -39,6 +49,7 @@ from __future__ import annotations
 import argparse
 import base64
 import sys
+from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -74,6 +85,86 @@ def load_or_gen_private_key(path: Path):
     return key
 
 
+def save_qr_png(qr_string: str, output) -> None:
+    """Render a QR string to a PNG file."""
+    import qrcode
+
+    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M)
+    qr.add_data(qr_string)
+    qr.make(fit=True)
+    qr.make_image(fill_color="black", back_color="white").save(output)
+
+
+def build_signed_qr(image_path, key, overrides: dict | None = None,
+                    no_ai: bool = False) -> dict:
+    """Build the signed V2/V2.3 QR string for an image (no files written).
+
+    `overrides`: device / date / time / weather / road (None = auto).
+    Returns the QR string plus the parts that went into it.
+    """
+    image_path = Path(image_path)
+    overrides = overrides or {}
+    ctx = auto_context(image_path, overrides={
+        "device_code": overrides.get("device"),
+        "weather": overrides.get("weather"),
+        "road": overrides.get("road"),
+    })
+    analysis = ctx["analysis"]
+    device = ctx["device_code"] or "RMX750"
+    weather = ctx["weather"] or "CLR"
+    road_flag = ctx["road"]
+
+    date_str, time_str = overrides.get("date"), overrides.get("time")
+    captured = (analysis.get("exif") or {}).get("captured_at")
+    if (not date_str or not time_str) and captured:
+        try:
+            dt = datetime.strptime(str(captured).strip(), "%Y:%m:%d %H:%M:%S")
+            date_str = date_str or dt.strftime("%d%m%Y")
+            time_str = time_str or dt.strftime("%H%M")
+        except ValueError:
+            pass
+    now = datetime.now()
+    date_str = date_str or now.strftime("%d%m%Y")
+    time_str = time_str or now.strftime("%H%M")
+
+    hexes = dominant_hexes(image_path)
+    road = "R1" if road_flag else "R0"
+    v1 = build_qr(device, hexes, road, weather, date_str, time_str)
+
+    image_hash = sha256_file(image_path)
+    perceptual_hash = phash_file(image_path)
+
+    # V2.3: record what the DETECTOR says, not what the signer claims.
+    ai_result, ai_field = None, None
+    if not no_ai:
+        from ai_detect import detect, format_ai_field
+
+        ai_result = detect(image_path)
+        ai_field = format_ai_field(ai_result)
+    if ai_field is not None:
+        message = f"{v1}|{image_hash}|{perceptual_hash}|{ai_field}".encode("utf-8")
+        v2 = (f"V2|{v1}|{image_hash}|{perceptual_hash}|{ai_field}|"
+              f"{b64url_encode(key.sign(message))}")
+    else:
+        message = f"{v1}|{image_hash}|{perceptual_hash}".encode("utf-8")
+        v2 = (f"V2|{v1}|{image_hash}|{perceptual_hash}|"
+              f"{b64url_encode(key.sign(message))}")
+    return {
+        "qr": v2,
+        "v1": v1,
+        "sha256": image_hash,
+        "phash": perceptual_hash,
+        "ai": ai_result,
+        "ai_field": ai_field,
+        "device": device,
+        "weather": weather,
+        "hexes": hexes,
+        "analysis": analysis,
+        "date": date_str,
+        "time": time_str,
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Create a signed V2 QR")
     parser.add_argument("--gen-keys", action="store_true",
@@ -85,6 +176,8 @@ def main() -> None:
     parser.add_argument("--weather", help="Weather code (auto from photo analysis if not given)")
     parser.add_argument("--road", choices=["true", "false"], help="Road present or not (auto if not given)")
     parser.add_argument("--private-key", default="private.pem")
+    parser.add_argument("--no-ai", action="store_true",
+                        help="Sign a V2.1 code without AI-detection fields")
     parser.add_argument("--output", default="qr-v2.png", help="Path of the QR PNG to create")
     parser.add_argument("--qr-file", default="qr-v2.txt", help="Path of the QR content text file")
     args = parser.parse_args()
@@ -100,62 +193,38 @@ def main() -> None:
         parser.error(f"Image not found: {image_path}")
 
     key = load_or_gen_private_key(Path(args.private_key))
-
-    ctx = auto_context(image_path, overrides={
-        "device_code": args.device,
+    info = build_signed_qr(image_path, key, overrides={
+        "device": args.device,
+        "date": args.date,
+        "time": args.time,
         "weather": args.weather,
         "road": {"true": True, "false": False}.get(args.road) if args.road else None,
-    })
-    analysis = ctx["analysis"]
+    }, no_ai=args.no_ai)
+    analysis = info["analysis"]
     print("Auto analysis: lighting", analysis["lighting"],
           ", weather", analysis["weather"], ", road", analysis["road"],
           ", device", analysis["device_code"])
-    device = ctx["device_code"] or "RMX750"
-    weather = ctx["weather"] or "CLR"
-    road_flag = ctx["road"]
+    print("Dominant colors:", info["hexes"])
+    print("V1 payload:", info["v1"])
+    print("SHA-256 of the image:", info["sha256"])
+    print("pHash of the image:", info["phash"])
+    if info["ai"] is not None:
+        from ai_detect import describe
 
-    from datetime import datetime
-
-    date_str, time_str = args.date, args.time
-    captured = (analysis.get("exif") or {}).get("captured_at")
-    if (not date_str or not time_str) and captured:
-        try:
-            dt = datetime.strptime(str(captured).strip(), "%Y:%m:%d %H:%M:%S")
-            date_str = date_str or dt.strftime("%d%m%Y")
-            time_str = time_str or dt.strftime("%H%M")
-        except ValueError:
-            pass
-    now = datetime.now()
-    date_str = date_str or now.strftime("%d%m%Y")
-    time_str = time_str or now.strftime("%H%M")
-
-    hexes = dominant_hexes(image_path)
-    print("Dominant colors:", hexes)
-    road = "R1" if road_flag else "R0"
-    v1 = build_qr(device, hexes, road, weather, date_str, time_str)
-    print("V1 payload:", v1)
-
-    image_hash = sha256_file(image_path)
-    print("SHA-256 of the image:", image_hash)
-    perceptual_hash = phash_file(image_path)
-    print("pHash of the image:", perceptual_hash)
-
-    message = f"{v1}|{image_hash}|{perceptual_hash}".encode("utf-8")
-    signature = b64url_encode(key.sign(message))
-    v2 = f"V2|{v1}|{image_hash}|{perceptual_hash}|{signature}"
+        print("AI detection:", describe(info["ai"]))
+        if info["ai"]["method"] == "heur":
+            print("Warning: ML detector unavailable — AI label recorded "
+                  "as UNCERTAIN (heuristic signals only, never a verdict).")
+    v2 = info["qr"]
     print("V2 QR:", v2)
 
     Path(args.qr_file).write_text(v2)
     print(f"QR content saved to: {args.qr_file}")
 
     try:
-        import qrcode
+        save_qr_png(v2, args.output)
     except ImportError:
         raise SystemExit("Install first: pip install qrcode pillow")
-    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M)
-    qr.add_data(v2)
-    qr.make(fit=True)
-    qr.make_image(fill_color="black", back_color="white").save(args.output)
     print(f"QR saved to: {args.output}")
 
 

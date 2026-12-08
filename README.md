@@ -1,33 +1,70 @@
 # QR Photo Consistency Validator
 
 Attach a QR code to a photo. Scan the QR later and find out whether the
-photo still matches: **REAL**, **FAKE**, or **UNCERTAIN**.
+photo still matches — and what the photo is:
 
-The long-term goal is a simple way to tell a real photo from an edited or
-AI-generated one. The current version checks two things: that the QR's
-metadata is logically consistent with the photo's conditions (V1), and —
-in the signed V2 format — that neither the photo nor the QR has been
-tampered with since signing.
+```
+REAL • REAL PHOTO (99%)      the file is the signed one, and it is a real photo
+REAL • AI-GENERATED (92%)    the file is the signed one, and it is AI-generated
+FAKE • ...                   the file was edited after signing, or the QR changed
+UNCERTAIN • ...              signature OK, but metadata or the AI label is disputed
+```
+
+Two independent axes, always shown together:
+
+- **Integrity** (REAL / FAKE / UNCERTAIN) — signature + hashes: is this
+  the file that was signed?
+- **Origin** (REAL PHOTO / AI-GENERATED / UNCERTAIN) — AI detection:
+  what is this photo?
+
+The word REAL is never the whole answer. An AI image signed at creation
+verifies as `REAL • AI-GENERATED`, not just `REAL` — that is the point.
+The tool exists because web3 scammers use fake/AI photos and claim they
+are real; catching that is the point. (Later, tying a wallet address to
+the photo/signature would make a scammer traceable on-chain.)
 
 ## Quick start — just two commands
 
 ```bash
 python3 buat.py photo.jpg              # pic becomes QR (photo.qr.png + photo.qr.txt)
-python3 cek.py photo.jpg photo.qr.png  # REAL / FAKE / UNCERTAIN
+python3 cek.py photo.jpg photo.qr.png  # REAL • REAL PHOTO (99%)
 ```
 
-`buat.py` creates a signed V2 QR by default and re-checks it with `cek.py`
-right away. `cek.py` accepts the image as a local file or a URL, and the QR
-as a PNG/JPG file, a URL, a `.txt` file, or raw text. V1 and V2 are detected
-automatically and the public key is found on its own. Exit code is 0 only
-for REAL. Add `--detail` to see the full check output.
+`buat.py` creates a signed V2.3 QR by default and re-checks it with
+`cek.py` right away. `cek.py` accepts the image as a local file or a URL,
+and the QR as a PNG/JPG file, a URL, a `.txt` file, or raw text. V1 and V2
+are detected automatically and the public key is found on its own (it
+tries each known public key in turn — a wrong key fails the signature,
+so it retries instead of calling the photo FAKE). Exit code is 0 only
+for REAL integrity. Add `--detail` to see the full check output,
+including the photo timestamp, the device check, and the AI labels
+with confidence and method.
 
-Details of the full upload flow are in `QR_GUIDE.md`; the signed format is
-documented in `SIGNED_V2.md`; devices are documented in `EQUIPMENT.md`.
+Details of the full upload flow are in `QR_GUIDE.md`; the signed format
+is documented in `SIGNED_V2.md`; devices are documented in `EQUIPMENT.md`.
+
+## Web demo — no Python needed
+
+```bash
+python3 demo/app.py
+# open http://127.0.0.1:5000
+```
+
+Upload a photo → the demo signs it, shows the QR, and verifies the pair
+in ~10 seconds (the first check loads the AI model, ~15 s). You can also
+verify a photo + QR made by the demo — try uploading an edited copy of
+the photo with the same QR and watch it turn FAKE.
+
+The result card shows, top to bottom: the verdict description (e.g.
+REAL PHOTO / AI-GENERATED / FAKE), the photo timestamp (clearly
+visible), then device, confidence, and method. The photo itself carries
+a small corner caption — verdict + timestamp — in the spirit of a phone
+camera watermark. Local demo only; it signs with a throwaway demo
+keypair and is never deployed publicly.
 
 ## How it works
 
-Two layers, both checked by `cek.py`:
+Three layers, all checked by `cek.py`:
 
 **V1 — logical consistency.** The QR carries metadata about the photo:
 device, three dominant colors, road visible or not, weather, date, and
@@ -44,10 +81,30 @@ whole payload. Verification checks the signature first, then the hashes:
 - SHA-256 matches → the exact original file.
 - SHA-256 differs but pHash distance ≤ 8 → the same photo, re-encoded or
   resized (recompression changes pixels, not content).
-- pHash distance > 8, or a bad signature → FAKE.
+- pHash distance > 8, or a bad signature → FAKE. Edited after signing
+  is FAKE, directly — not a soft warning.
 
 So V1 answers "does this QR describe this photo?", V2 answers "is this
 photo and this QR the ones that were signed?".
+
+**V2.3 — AI detection + device check.** At signing time the detector
+(`ai_detect.py`) runs on the image and its verdict is recorded in the QR
+— never a claim typed by the signer. At verify time detection runs again
+on the presented image and is compared with the recorded label:
+
+- The recorded label says one thing, the fresh detection confidently
+  (≥ 0.75) says the opposite → integrity drops to UNCERTAIN, with the
+  mismatch as the reason. Nobody can claim an AI image as real: a QR
+  signed with a forged "real photo" label for an AI image is caught.
+- Detection always runs on the image pixels, even if the photo already
+  carries an "AI-generated" label or watermark — an existing label is
+  never trusted.
+- The device in the QR is compared with the device in the photo's EXIF.
+  A mismatch (QR claims an iPhone, EXIF says Samsung) makes the verdict
+  UNCERTAIN and the reason names the mismatch plainly. The check only
+  runs when the photo's EXIF actually names a camera — screenshots and
+  chat photos strip the camera tag, and that is "no device to compare",
+  not a mismatch (a warning is shown instead).
 
 ## QR formats
 
@@ -68,20 +125,32 @@ Example: `RMX750|#947421|#AADEE0|#423B15|R0|CLR|07122026|1030`
 | `DDMMYYYY` | Valid calendar date |
 | `HHMM` | 24-hour time |
 
-### V2 (signed, current)
+### V2.3 (signed, current)
 
 ```
-V2|<V1 payload>|<sha256>|<phash>|<base64url signature>
+V2|<V1 payload>|<sha256>|<phash>|<AI label>|<AI conf>|<AI method>|<base64url signature>
 ```
 
-Signed message: `<V1 payload>|<sha256>|<phash>`. Older V2 codes without
-the pHash field are still accepted. Keys are Ed25519; the public key is
-looked up as `public.pem` in the current folder, then in the repo folder,
-then the repo's `demo-public.pem`.
+AI label: `AI` (AI-generated) / `RL` (real photo) / `UN` (uncertain).
+AI confidence: 0.00–1.00. AI method: `vit` (ML model) / `heur`
+(heuristic fallback, no model). Signed message:
+`<V1 payload>|<sha256>|<phash>|<AI label>|<AI conf>|<AI method>`.
+Older V2.1 codes (`V2|<V1>|<sha>|<phash>|<sig>`) and old V2 codes
+without pHash still verify; their fresh detection is shown in
+`--detail` but does not change the verdict. Keys are Ed25519; the
+public key is looked up as `public.pem` in the current folder, then in
+the repo folder, then the repo's `demo-public.pem`.
 
 ## Features
 
 - **One-command flow** — `buat.py` / `cek.py`, no flags required.
+- **Two-axis verdict** — integrity + origin, always together; the
+  origin label is blunt ("AI-GENERATED") by design, no softening.
+- **AI detection (V2.3)** — a ViT image classifier run locally on CPU
+  (`manishpandey68/detection-of-ai-generated-images-through-ViT`);
+  the label comes from detection, never from the signer.
+- **Device check (V2.3)** — QR device vs EXIF camera, surfaced as a
+  named reason when they differ.
 - **Automatic photo analysis** — lighting (BRIGHT/DIM/DARK), weather,
   road detection, and outdoor detection from the image itself; EXIF for
   date, time, and device. Unsure fields are skipped instead of guessed.
@@ -92,35 +161,44 @@ then the repo's `demo-public.pem`.
 - **URL verification** — check an image straight from its destination URL
   (`--url` on the verify scripts, or a URL as the image argument to
   `cek.py`).
+- **Web demo** — `demo/app.py`, upload a photo, get a QR and a verdict
+  in ~10 seconds.
 - **Device registry** — 15 devices (10 built in + 5 in `devices.json`).
   Add a new one without touching validator code:
   `python3 register_device.py --code GP8P --model "Google Pixel 8 Pro" ...`
   EXIF camera models are matched to the registry automatically.
-- **30 tests, all passing** — V1, photo analysis, equipment, QR scan,
-  and the simple `buat.py`/`cek.py` flow.
+- **61 tests, all passing** — V1, photo analysis, equipment, QR scan,
+  AI detection, V2.3 format, the web demo, and the simple
+  `buat.py`/`cek.py` flow (1 expected failure: a documented detector miss).
 
 ## Installation
 
 ```bash
 python3 -m venv ~/.venv-qr
+~/.venv-qr/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
 ~/.venv-qr/bin/pip install -r requirements.txt
 ```
 
 Requirements: Python 3.9+, Pillow, qrcode, cryptography, numpy,
-opencv-python-headless (see `requirements.txt`).
+opencv-python-headless, torch (CPU), transformers, huggingface_hub,
+Flask (see `requirements.txt`). The AI model (~330 MB) downloads once
+from Hugging Face and is cached in `~/.cache/huggingface`; after that
+detection runs fully offline on CPU.
 
 ## Usage
 
 | Command | What it does |
 |---|---|
-| `python3 buat.py photo.jpg` | Create a signed V2 QR (`photo.qr.png` + `photo.qr.txt`), self-checked |
+| `python3 buat.py photo.jpg` | Create a signed V2.3 QR (`photo.qr.png` + `photo.qr.txt`), self-checked |
 | `python3 buat.py photo.jpg --v1` | Same, but an unsigned V1 QR |
-| `python3 cek.py photo.jpg photo.qr.png` | One-line verdict: REAL / FAKE / UNCERTAIN |
+| `python3 cek.py photo.jpg photo.qr.png` | One-line verdict: `REAL • REAL PHOTO (99%)` |
+| `python3 cek.py photo.jpg photo.qr.png --detail` | Full check output (timestamp, device, AI labels) |
 | `python3 cek.py <image-url> <qr-url>` | Same check, everything from URLs |
+| `python3 demo/app.py` | Web demo on http://127.0.0.1:5000 |
 | `python3 make_qr.py --image photo.jpg` | Create a V1 QR (older script) |
-| `python3 sign_qr.py --image photo.jpg` | Create a signed V2 QR (older script) |
+| `python3 sign_qr.py --image photo.jpg` | Create a signed V2.3 QR (older script) |
 | `python3 verify_image.py --image photo.jpg --qr "..."` | Check a V1 QR in detail |
-| `python3 verify_signed.py --image photo.jpg --qr "..."` | Check a V2 QR in detail |
+| `python3 verify_signed.py --image photo.jpg --qr "..."` | Check a V2.3 QR in detail |
 | `python3 verify_signed.py --url <image-url> --qr-image <qr-url>` | Check both from URLs |
 | `python3 register_device.py --code X --model "..." ...` | Add a device to the registry |
 
@@ -150,38 +228,94 @@ it is one signal among several, not a verdict on its own.
 
 ## Limitations — read this
 
+- **AI detection is a signal, not proof.** Measured 2026-12-08 on a
+  small local set (7 real photos, 4 AI images): the detector caught
+  3 of 4 AI images and called 6 of 7 real photos real (the 7th, a dark
+  silhouette, landed UNCERTAIN rather than a confident call). It
+  **misses** one photorealistic AI portrait (the cafe-outfit man,
+  `test_fixtures/cafe-outfit-man-ai.jpg`) — it calls it a real photo
+  with 0.98 confidence. That miss is a documented test failure, and
+  the detector deep-dive is planned as V2.5. Detection only says the
+  image does not look like the AI images the model was trained on; it
+  cannot prove a photo is real. The integrity axis (signature +
+  hashes) is what proves the file is the signed one.
 - **V1 checks logical consistency, not authenticity.** A matching QR
   means the metadata fits the photo, not that the photo is real.
 - **V2 proves origin and integrity, not reality.** A signature proves
-  whoever held the private key signed this photo. If that person signs
-  an AI-generated image, verification still passes.
+  whoever held the private key signed this photo. The origin axis is
+  what says whether the photo looks AI-generated — and it can be wrong
+  (see above).
+- **The device check needs camera EXIF.** Screenshots and chat photos
+  strip the camera tag; then the check is skipped with a warning.
+  Stripping EXIF evades the device check — that is why the origin
+  detector and the hashes matter too.
 - **No trusted key registry (yet).** Anyone can generate a keypair and
   sign anything. There is no key ID, expiry, or revocation.
 - **Photo analysis is heuristic**, not a ML model — it can be unsure,
   and then it skips the check instead of guessing.
-- **No AI-generation detection, C2PA, watermark, or forensic analysis.**
-- The QR lives next to the image; nothing is embedded in the image file
-  itself.
+- **No C2PA, watermark, or forensic analysis yet.** The on-image label
+  (a bottom stripe reading "Image generated by AI" for AI/FAKE photos,
+  a small corner watermark for real photos, in the style of a phone
+  camera watermark) is planned for later; the QR still lives next to
+  the image, nothing is embedded in the image file itself.
 - `sign_qr.py` silently generates a new keypair if the private-key path
   does not exist — a typo can create a new identity. Keep `private.pem`
   safe; it is git-ignored and must never be shared or pushed.
+- The detector model (`manishpandey68/...`) states **no license** on its
+  model page. If this project is ever shipped commercially, confirm its
+  license first — or switch back to the Apache-2.0
+  `dima806/ai_vs_human_generated_image_detection` model with
+  `QR_AI_MODEL=dima806/ai_vs_human_generated_image_detection`
+  (it catches fewer modern AI images: 0 of 4 on our local set).
 
 ## Tests
 
 ```bash
-~/.venv-qr/bin/python -m unittest discover   # 23 tests
+~/.venv-qr/bin/python -m unittest discover   # 54 tests (~2.5 min: each
+                                              # subprocess call loads the AI model)
 ~/.venv-qr/bin/python "Unit test Qr.py"       # 7 V1 tests
 ```
+
+Detector fixtures live in `test_fixtures/` (photos the user sent,
+labels from the user): a real 2016 Jimbaran silhouette, an
+AI-generated guitar-at-sunset, and the AI-generated cafe-outfit man
+(known miss — see Limitations).
 
 ## Versioning
 
 - **V0** — baseline reference implementation (8-field payload, stdlib only).
 - **V1** — EXIF support, automatic photo conditions, device registry.
 - **V2** — Ed25519-signed QR with SHA-256 image hash.
-- **V2.1 (current)** — adds pHash so re-encoded/resized copies still
-  verify, plus QR scanning and URL verification.
+- **V2.1** — adds pHash so re-encoded/resized copies still verify,
+  plus QR scanning and URL verification.
+- **V2.2** — README upgrade + flaky-test fix.
+- **V2.3 (current)** — AI-detection origin label (detection, not
+  self-declaration) + web demo + two-axis verdict (integrity • origin)
+  + device-mismatch surfacing + photo timestamp in the result.
+- **V2.5 (planned, Thu 2026-12-10)** — detector deep-dive: fix the
+  cafe-outfit-man miss, wider eval set, threshold review.
 - **V3** — not started yet.
+
+## Roadmap
+
+- **On-image label (later, user to make):** AI/FAKE photos get a bottom
+  stripe baked onto the picture reading "Image generated by AI" — it
+  stays visible wherever the image is uploaded, unlike a platform's
+  separate AI tag, which the platform may not show. Real photos get a
+  small corner watermark (device + date), like a phone camera
+  watermark ("narzo 50 5G / Kota Bogor | 2026.12.08 16:08"). The label
+  only checks authenticity; it is neutral by design, not meant to make
+  photos or people look bad.
+- **Device registry expansion (next week or the week after):** more
+  phone models plus PCs — a PC is identified by CPU only, not GPU.
+  Weather codes: many variants, follow the existing pattern.
+- **Web3 (later):** image hash + signer-key registry on-chain (e.g.
+  Base); tying a wallet address to the photo/signature makes a scammer
+  traceable on-chain and exposed.
+- Focus: selfies (office use — attendance / field photos). The core is
+  the photo's data: device, time, hash, signature. Fingerprints are out
+  of scope.
 
 ## Project status
 
-Current version: **V2.1** · Language: Python 3.9+ · License: see repo
+Current version: **V2.3** · Language: Python 3.9+ · License: see repo

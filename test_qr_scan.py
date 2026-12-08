@@ -53,7 +53,7 @@ class TestQrScan(unittest.TestCase):
                 "--qr-image", str(ROOT / "qr-v2-harvest.png"),
                 "--public-key", str(ROOT / "demo-public.pem"))
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("REAL / VERIFIED", r.stdout)
+        self.assertIn("REAL • REAL PHOTO", r.stdout)
 
     def test_verify_signed_qr_image_gambar_dipalsukan(self):
         from PIL import Image

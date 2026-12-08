@@ -3,3 +3,6 @@ private.pem
 *.pem
 !public.pem
 __pycache__/
+
+# Web demo uploads (user photos + generated QRs)
+demo/uploads/

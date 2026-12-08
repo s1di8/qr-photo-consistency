@@ -36,7 +36,7 @@ class TestSimple(unittest.TestCase):
         self.assertIn("Recheck: REAL", r.stdout)
         r = run("cek.py", str(self.img), str(self.tmp / "panen.qr.png"), cwd=str(self.tmp))
         self.assertEqual(r.returncode, 0)
-        self.assertEqual(r.stdout.strip(), "REAL")
+        self.assertIn("REAL • REAL PHOTO", r.stdout)
 
     def test_cek_gambar_dipalsukan(self):
         run("buat.py", str(self.img), cwd=str(self.tmp))
@@ -52,7 +52,7 @@ class TestSimple(unittest.TestCase):
         qr_text = (self.tmp / "panen.qr.txt").read_text().strip()
         r = run("cek.py", str(self.img), qr_text, cwd=str(self.tmp))
         self.assertEqual(r.returncode, 0, r.stdout)
-        self.assertEqual(r.stdout.strip(), "REAL")
+        self.assertIn("REAL • REAL PHOTO", r.stdout)
         r = run("cek.py", str(self.img), str(self.tmp / "panen.qr.txt"), cwd=str(self.tmp))
         self.assertEqual(r.returncode, 0, r.stdout)
 
