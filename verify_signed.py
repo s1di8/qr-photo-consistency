@@ -14,6 +14,15 @@ Usage:
     python3 verify_signed.py --image photo.jpg --qr-image qr-v2.png \
         --public-key public.pem
 
+    # Check the signing key against the trusted registry (keys.json):
+    python3 verify_signed.py --image photo.jpg --qr-file qr-v2.txt \
+        --public-key public.pem --registry keys.json
+    # A revoked or expired key -> FAKE. A key not in the registry ->
+    # a warning, but the QR still verifies (backwards compatibility:
+    # old QRs were signed before any registry existed). With no
+    # --registry, no key check runs at all. See key_registry.py and
+    # SIGNED_V2.md ("Key registry") for the design.
+
     # Photo conditions (fill in as seen in the photo):
     python3 verify_signed.py --image photo.jpg --qr-file qr-v2.txt \
         --public-key public.pem --weather CLR --lighting BRIGHT \
@@ -27,6 +36,9 @@ Checked, in order:
     1. Whether the V2 format is correct
     2. Whether the Ed25519 signature is valid with the public key
        (changed QR / payload -> invalid signature -> FAKE)
+    2b. Key registry (only with --registry / registry=): is the
+       signing key still trusted? Revoked or expired -> FAKE.
+       Unknown key (not in the registry) -> warning, still verifies.
     3. Image hash:
        - SHA-256 matches -> file unchanged (REAL, exact)
        - SHA-256 differs but pHash distance <= 8 -> same content, file only
@@ -136,15 +148,25 @@ def resolve_image(args) -> Path:
     return Path(args.image)
 
 
-def verify(image_path, qr_string: str, public_key_path, overrides: dict | None = None) -> dict:
+def verify(image_path, qr_string: str, public_key_path, overrides: dict | None = None,
+           registry=None, key_id: str | None = None) -> dict:
     """Verify a signed V2 QR against an image. No printing, no exiting.
+
+    `registry`: a registry dict, a path to keys.json, or None (default:
+    no key check — every existing QR verifies exactly as before).
+    `key_id`: optionally pin the expected signing key by its registry
+    id; the fingerprint of the supplied public key must belong to
+    that entry. With a registry, a revoked/expired key -> FAKE; a key
+    not in the registry -> a warning line, but verification proceeds.
 
     Returns a dict with the two-axis verdict — "integrity" ("REAL" |
     "FAKE" | "UNCERTAIN" | "INVALID", also under the old key "verdict"),
     "origin" (the fresh detection dict) and "origin_display"
     (e.g. "AI-GENERATED (92%)") — plus "reason", the human-readable
     "lines" the CLI prints, and the structured fields (hashes, AI
-    labels, V1 result).
+    labels, V1 result). Registry outcome is in "key_status"
+    ("usable" | "unknown" | "revoked" | "expired" | "unchecked")
+    with "key_id" / "key_fingerprint" when a registry was consulted.
     """
     image_path = Path(image_path)
     overrides = overrides or {}
@@ -172,6 +194,9 @@ def verify(image_path, qr_string: str, public_key_path, overrides: dict | None =
         "device_exif": None,
         "device_match": None,
         "qr_datetime": None,
+        "key_status": "unchecked",
+        "key_id": None,
+        "key_fingerprint": None,
     }
 
     def done(verdict: str, reason: str = "") -> dict:
@@ -221,6 +246,41 @@ def verify(image_path, qr_string: str, public_key_path, overrides: dict | None =
                      "(QR / payload was changed)")
         return done("FAKE", "invalid signature (QR / payload was changed)")
     lines.append("Signature valid.")
+
+    # Key registry (opt-in): is the signing key still trusted? Runs
+    # AFTER the signature check — a forged QR is FAKE either way,
+    # and only a genuinely-signed QR can be killed by revocation.
+    # The QR format carries no key id (see SIGNED_V2.md), so identity
+    # comes from the fingerprint of the public key supplied here,
+    # optionally pinned to a --key-id.
+    if registry is not None:
+        from key_registry import check_public_key
+
+        key_status, key_entry, key_reason = check_public_key(
+            public_key_path, registry, key_id=key_id)
+        out["key_status"] = key_status
+        out["key_fingerprint"] = key_entry.get("fingerprint") if key_entry else None
+        out["key_id"] = key_entry.get("key_id") if key_entry else key_id
+        if key_status == "usable":
+            lines.append(f"Signing key: {out['key_id']} "
+                         f"({out['key_fingerprint'][:16]}...) — trusted, active.")
+        elif key_status == "unknown":
+            # --key-id pins the expected signer: if that id exists in
+            # the registry but this public key is not it, the QR was
+            # signed by a different key than expected -> reject.
+            if key_id is not None:
+                from key_registry import get_key, load_registry
+
+                if get_key(load_registry(registry), key_id=key_id) is not None:
+                    lines.append(f"Result: FAKE — signing key does not match "
+                                 f"--key-id {key_id}")
+                    return done("FAKE", f"signing key does not match --key-id {key_id}")
+            lines.append("Warning: signing key is NOT in the registry "
+                         "(unknown signer) — verifying anyway for backwards "
+                         "compatibility; add the key to keys.json to trust it.")
+        else:  # revoked or expired: the signature can no longer be trusted
+            lines.append(f"Result: FAKE — signing key {key_reason}")
+            return done("FAKE", f"signing key {key_reason}")
 
     actual_hash = sha256_file(image_path)
     out["actual_hash"] = actual_hash
@@ -370,6 +430,10 @@ def main() -> None:
     parser.add_argument("--qr-file", help="Text file containing the V2 QR content")
     parser.add_argument("--qr-image", help="V2 QR image file/URL — its content is scanned (qr_scan.py)")
     parser.add_argument("--public-key", default="public.pem")
+    parser.add_argument("--registry", default=None,
+                        help="Registry JSON (keys.json) to check the signing key against")
+    parser.add_argument("--key-id", default=None,
+                        help="Expected signing key id in the registry (pins the signer)")
     parser.add_argument("--weather", help="Weather code (auto if not given)")
     parser.add_argument("--lighting", help="BRIGHT | DIM | DARK (auto if not given)")
     parser.add_argument("--road", choices=["true", "false"], help="Road present or not (auto if not given)")
@@ -400,7 +464,7 @@ def main() -> None:
         "road": {"true": True, "false": False}.get(args.road) if args.road else None,
         "time_of_day": args.tod,
         "environment": args.env,
-    })
+    }, registry=args.registry, key_id=args.key_id)
     print("\n".join(result["lines"]))
     raise SystemExit(0 if result["verdict"] == "REAL" else 1)
 

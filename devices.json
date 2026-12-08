@@ -44,5 +44,444 @@
       "sm-s918",
       "s23 ultra"
     ]
+  },
+  "SM-A556": {
+    "type": "MOBILE",
+    "model": "Samsung Galaxy A55 5G",
+    "processor": "Exynos 1480",
+    "exif_keywords": [
+      "sm-a556b",
+      "sm-a556e",
+      "galaxy a55"
+    ]
+  },
+  "SM-A356": {
+    "type": "MOBILE",
+    "model": "Samsung Galaxy A35 5G",
+    "processor": "Exynos 1380",
+    "exif_keywords": [
+      "sm-a356b",
+      "sm-a356e",
+      "galaxy a35"
+    ]
+  },
+  "SM-A346": {
+    "type": "MOBILE",
+    "model": "Samsung Galaxy A34 5G",
+    "processor": "MediaTek Dimensity 1080",
+    "exif_keywords": [
+      "sm-a346b",
+      "sm-a346e",
+      "galaxy a34"
+    ]
+  },
+  "SM-S711": {
+    "type": "MOBILE",
+    "model": "Samsung Galaxy S23 FE",
+    "processor": "Exynos 2200",
+    "exif_keywords": [
+      "sm-s711b",
+      "galaxy s23 fe"
+    ]
+  },
+  "SM-A566": {
+    "type": "MOBILE",
+    "model": "Samsung Galaxy A56 5G",
+    "processor": "Exynos 1580",
+    "exif_keywords": [
+      "sm-a566b",
+      "sm-a566e",
+      "galaxy a56"
+    ]
+  },
+  "SM-S938": {
+    "type": "MOBILE",
+    "model": "Samsung Galaxy S25 Ultra",
+    "processor": "Qualcomm Snapdragon 8 Elite",
+    "exif_keywords": [
+      "sm-s938b",
+      "galaxy s25 ultra"
+    ]
+  },
+  "22101316G": {
+    "type": "MOBILE",
+    "model": "Xiaomi Redmi Note 12 Pro 5G",
+    "processor": "MediaTek Dimensity 1080",
+    "exif_keywords": [
+      "redmi note 12 pro",
+      "22101316g"
+    ]
+  },
+  "23090RA98G": {
+    "type": "MOBILE",
+    "model": "Xiaomi Redmi Note 13 Pro+ 5G",
+    "processor": "MediaTek Dimensity 7200 Ultra",
+    "exif_keywords": [
+      "redmi note 13 pro+",
+      "redmi note 13 pro plus",
+      "23090ra98g"
+    ]
+  },
+  "23108RN04Y": {
+    "type": "MOBILE",
+    "model": "Xiaomi Redmi 13C",
+    "processor": "MediaTek Helio G85",
+    "exif_keywords": [
+      "redmi 13c",
+      "23108rn04y"
+    ]
+  },
+  "2311DRK48G": {
+    "type": "MOBILE",
+    "model": "Xiaomi Poco X6 Pro 5G",
+    "processor": "MediaTek Dimensity 8300 Ultra",
+    "exif_keywords": [
+      "poco x6 pro",
+      "2311drk48g"
+    ]
+  },
+  "24069PC21G": {
+    "type": "MOBILE",
+    "model": "Xiaomi Poco F6",
+    "processor": "Qualcomm Snapdragon 8s Gen 3",
+    "exif_keywords": [
+      "poco f6",
+      "24069pc21g"
+    ]
+  },
+  "23127PN0CG": {
+    "type": "MOBILE",
+    "model": "Xiaomi 14",
+    "processor": "Qualcomm Snapdragon 8 Gen 3",
+    "exif_keywords": [
+      "xiaomi 14",
+      "23127pn0cg"
+    ]
+  },
+  "24090RA29G": {
+    "type": "MOBILE",
+    "model": "Xiaomi Redmi Note 14 Pro 5G",
+    "processor": "MediaTek Dimensity 7300 Ultra",
+    "exif_keywords": [
+      "redmi note 14 pro",
+      "24090ra29g"
+    ]
+  },
+  "CPH2599": {
+    "type": "MOBILE",
+    "model": "Oppo Reno11 5G",
+    "processor": "MediaTek Dimensity 7050",
+    "exif_keywords": [
+      "cph2599",
+      "oppo reno11 5g",
+      "reno11 5g"
+    ]
+  },
+  "CPH2531": {
+    "type": "MOBILE",
+    "model": "Oppo Reno10 5G",
+    "processor": "MediaTek Dimensity 7050",
+    "exif_keywords": [
+      "cph2531",
+      "oppo reno10 5g",
+      "reno10 5g"
+    ]
+  },
+  "CPH2625": {
+    "type": "MOBILE",
+    "model": "Oppo Reno12 5G",
+    "processor": "MediaTek Dimensity 7300 Energy",
+    "exif_keywords": [
+      "cph2625",
+      "oppo reno12 5g",
+      "reno12 5g"
+    ]
+  },
+  "CPH2651": {
+    "type": "MOBILE",
+    "model": "Oppo Find X8",
+    "processor": "MediaTek Dimensity 9400",
+    "exif_keywords": [
+      "cph2651",
+      "oppo find x8",
+      "find x8"
+    ]
+  },
+  "CPH2495": {
+    "type": "MOBILE",
+    "model": "Oppo A78 5G",
+    "processor": "MediaTek Dimensity 700",
+    "exif_keywords": [
+      "cph2495",
+      "oppo a78 5g",
+      "a78 5g"
+    ]
+  },
+  "V2250": {
+    "type": "MOBILE",
+    "model": "Vivo V29 5G",
+    "processor": "Qualcomm Snapdragon 778G",
+    "exif_keywords": [
+      "v2250",
+      "vivo v29",
+      "v29 5g"
+    ]
+  },
+  "V2318": {
+    "type": "MOBILE",
+    "model": "Vivo V30 5G",
+    "processor": "Qualcomm Snapdragon 7 Gen 3",
+    "exif_keywords": [
+      "v2318",
+      "vivo v30",
+      "v30 5g"
+    ]
+  },
+  "V2348": {
+    "type": "MOBILE",
+    "model": "Vivo V40 5G",
+    "processor": "Qualcomm Snapdragon 7 Gen 3",
+    "exif_keywords": [
+      "v2348",
+      "vivo v40",
+      "v40 5g"
+    ]
+  },
+  "V2309": {
+    "type": "MOBILE",
+    "model": "Vivo X100 Pro",
+    "processor": "MediaTek Dimensity 9300",
+    "exif_keywords": [
+      "v2309",
+      "vivo x100 pro",
+      "x100 pro"
+    ]
+  },
+  "V2249": {
+    "type": "MOBILE",
+    "model": "Vivo Y27",
+    "processor": "MediaTek Helio G85",
+    "exif_keywords": [
+      "v2249",
+      "vivo y27"
+    ]
+  },
+  "RMX3571": {
+    "type": "MOBILE",
+    "model": "Realme narzo 50 5G",
+    "processor": "MediaTek Dimensity 810",
+    "exif_keywords": [
+      "rmx3571",
+      "rmx3572",
+      "narzo 50 5g",
+      "realme narzo 50 5g"
+    ]
+  },
+  "RMX3741": {
+    "type": "MOBILE",
+    "model": "Realme 11 Pro+ 5G",
+    "processor": "MediaTek Dimensity 7050",
+    "exif_keywords": [
+      "rmx3741",
+      "rmx3740",
+      "realme 11 pro+",
+      "realme 11 pro plus"
+    ]
+  },
+  "RMX3840": {
+    "type": "MOBILE",
+    "model": "Realme 12 Pro+ 5G",
+    "processor": "Qualcomm Snapdragon 7s Gen 2",
+    "exif_keywords": [
+      "rmx3840",
+      "realme 12 pro+",
+      "realme 12 pro plus"
+    ]
+  },
+  "RMX3851": {
+    "type": "MOBILE",
+    "model": "Realme GT 6",
+    "processor": "Qualcomm Snapdragon 8s Gen 3",
+    "exif_keywords": [
+      "rmx3851",
+      "realme gt 6"
+    ]
+  },
+  "RMX3710": {
+    "type": "MOBILE",
+    "model": "Realme C55",
+    "processor": "MediaTek Helio G88",
+    "exif_keywords": [
+      "rmx3710",
+      "realme c55"
+    ]
+  },
+  "X6833B": {
+    "type": "MOBILE",
+    "model": "Infinix Note 30",
+    "processor": "MediaTek Helio G99",
+    "exif_keywords": [
+      "x6833b",
+      "infinix note 30"
+    ]
+  },
+  "X6853": {
+    "type": "MOBILE",
+    "model": "Infinix Note 40",
+    "processor": "MediaTek Helio G99 Ultimate",
+    "exif_keywords": [
+      "x6853",
+      "infinix note 40"
+    ]
+  },
+  "X6837": {
+    "type": "MOBILE",
+    "model": "Infinix Hot 40 Pro",
+    "processor": "MediaTek Helio G99",
+    "exif_keywords": [
+      "x6837",
+      "infinix hot 40 pro",
+      "hot 40 pro"
+    ]
+  },
+  "X6731": {
+    "type": "MOBILE",
+    "model": "Infinix Zero 30 5G",
+    "processor": "MediaTek Dimensity 8020",
+    "exif_keywords": [
+      "x6731",
+      "infinix zero 30",
+      "zero 30 5g"
+    ]
+  },
+  "IPH13": {
+    "type": "MOBILE",
+    "model": "iPhone 13",
+    "processor": "Apple A15 Bionic",
+    "exif_keywords": [
+      "iphone 13"
+    ]
+  },
+  "IPH14PM": {
+    "type": "MOBILE",
+    "model": "iPhone 14 Pro Max",
+    "processor": "Apple A16 Bionic",
+    "exif_keywords": [
+      "iphone 14 pro max"
+    ]
+  },
+  "IPH15": {
+    "type": "MOBILE",
+    "model": "iPhone 15",
+    "processor": "Apple A16 Bionic",
+    "exif_keywords": [
+      "iphone 15"
+    ]
+  },
+  "IPH16": {
+    "type": "MOBILE",
+    "model": "iPhone 16",
+    "processor": "Apple A18",
+    "exif_keywords": [
+      "iphone 16"
+    ]
+  },
+  "IPH17PM": {
+    "type": "MOBILE",
+    "model": "iPhone 17 Pro Max",
+    "processor": "Apple A19 Pro",
+    "exif_keywords": [
+      "iphone 17 pro max"
+    ]
+  },
+  "GP9P": {
+    "type": "MOBILE",
+    "model": "Google Pixel 9 Pro",
+    "processor": "Google Tensor G4",
+    "exif_keywords": [
+      "pixel 9 pro"
+    ]
+  },
+  "CK7N": {
+    "type": "MOBILE",
+    "model": "Tecno Camon 20 Pro",
+    "processor": "MediaTek Helio G99",
+    "exif_keywords": [
+      "ck7n",
+      "tecno ck7n",
+      "tecno camon 20 pro",
+      "camon 20 pro"
+    ]
+  },
+  "I3-12100F": {
+    "type": "PC",
+    "model": "Intel Core i3-12100F",
+    "processor": "Intel Core i3-12100F",
+    "exif_keywords": [
+      "intel core i3-12100f",
+      "i3-12100f"
+    ]
+  },
+  "I9-14900K": {
+    "type": "PC",
+    "model": "Intel Core i9-14900K",
+    "processor": "Intel Core i9-14900K",
+    "exif_keywords": [
+      "intel core i9-14900k",
+      "i9-14900k"
+    ]
+  },
+  "U7-265K": {
+    "type": "PC",
+    "model": "Intel Core Ultra 7 265K",
+    "processor": "Intel Core Ultra 7 265K",
+    "exif_keywords": [
+      "intel core ultra 7 265k",
+      "core ultra 7 265k",
+      "ultra 7 265k"
+    ]
+  },
+  "R5-7600X": {
+    "type": "PC",
+    "model": "AMD Ryzen 5 7600X",
+    "processor": "AMD Ryzen 5 7600X",
+    "exif_keywords": [
+      "amd ryzen 5 7600x",
+      "ryzen 5 7600x"
+    ]
+  },
+  "R7-9800X3D": {
+    "type": "PC",
+    "model": "AMD Ryzen 7 9800X3D",
+    "processor": "AMD Ryzen 7 9800X3D",
+    "exif_keywords": [
+      "amd ryzen 7 9800x3d",
+      "ryzen 7 9800x3d"
+    ]
+  },
+  "R9-9950X": {
+    "type": "PC",
+    "model": "AMD Ryzen 9 9950X",
+    "processor": "AMD Ryzen 9 9950X",
+    "exif_keywords": [
+      "amd ryzen 9 9950x",
+      "ryzen 9 9950x"
+    ]
+  },
+  "APPLE-M1": {
+    "type": "PC",
+    "model": "Apple M1",
+    "processor": "Apple M1",
+    "exif_keywords": [
+      "apple m1"
+    ]
+  },
+  "APPLE-M4": {
+    "type": "PC",
+    "model": "Apple M4",
+    "processor": "Apple M4",
+    "exif_keywords": [
+      "apple m4"
+    ]
   }
 }

@@ -96,10 +96,13 @@ def save_qr_png(qr_string: str, output) -> None:
 
 
 def build_signed_qr(image_path, key, overrides: dict | None = None,
-                    no_ai: bool = False) -> dict:
+                    no_ai: bool = False, registry=None) -> dict:
     """Build the signed V2/V2.3 QR string for an image (no files written).
 
     `overrides`: device / date / time / weather / road (None = auto).
+    `registry`: optional registry dict or keys.json path — used ONLY
+    to look up which key_id signed (recorded in the returned dict,
+    never in the QR string; the V2.3 format is unchanged).
     Returns the QR string plus the parts that went into it.
     """
     image_path = Path(image_path)
@@ -149,8 +152,27 @@ def build_signed_qr(image_path, key, overrides: dict | None = None,
         message = f"{v1}|{image_hash}|{perceptual_hash}".encode("utf-8")
         v2 = (f"V2|{v1}|{image_hash}|{perceptual_hash}|"
               f"{b64url_encode(key.sign(message))}")
+
+    # Key identity is metadata only — the QR string above is untouched.
+    # (The V2.3 format carries no key id; see SIGNED_V2.md for the
+    # proposal to add one. Until then, who signed is known from the
+    # signer's own records, not from the QR.)
+    key_id, key_fingerprint = None, None
+    if registry is not None:
+        from key_registry import (
+            get_key,
+            key_fingerprint as fingerprint_of,
+            load_registry,
+        )
+
+        key_fingerprint = fingerprint_of(key.public_key())
+        loaded = registry if isinstance(registry, dict) else load_registry(registry)
+        entry = get_key(loaded, fingerprint=key_fingerprint)
+        key_id = entry.get("key_id") if entry else None
     return {
         "qr": v2,
+        "key_id": key_id,
+        "key_fingerprint": key_fingerprint,
         "v1": v1,
         "sha256": image_hash,
         "phash": perceptual_hash,
@@ -176,6 +198,8 @@ def main() -> None:
     parser.add_argument("--weather", help="Weather code (auto from photo analysis if not given)")
     parser.add_argument("--road", choices=["true", "false"], help="Road present or not (auto if not given)")
     parser.add_argument("--private-key", default="private.pem")
+    parser.add_argument("--registry", default=None,
+                        help="Registry JSON (keys.json) — only records which key_id signed, in the printed output; the QR string is unchanged")
     parser.add_argument("--no-ai", action="store_true",
                         help="Sign a V2.1 code without AI-detection fields")
     parser.add_argument("--output", default="qr-v2.png", help="Path of the QR PNG to create")
@@ -199,8 +223,11 @@ def main() -> None:
         "time": args.time,
         "weather": args.weather,
         "road": {"true": True, "false": False}.get(args.road) if args.road else None,
-    }, no_ai=args.no_ai)
+    }, no_ai=args.no_ai, registry=args.registry)
     analysis = info["analysis"]
+    if info["key_fingerprint"]:
+        print(f"Signed with key: {info['key_id'] or '(not in registry)'} "
+              f"(fingerprint {info['key_fingerprint'][:16]}...)")
     print("Auto analysis: lighting", analysis["lighting"],
           ", weather", analysis["weather"], ", road", analysis["road"],
           ", device", analysis["device_code"])

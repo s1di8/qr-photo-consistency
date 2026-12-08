@@ -24,14 +24,15 @@ class TestEquipment(unittest.TestCase):
         self.assertEqual(get_device("RMX750")["model"], "Realme X7 5G (RMX750)")
 
     def test_devices_json_loaded(self):
-        # 5 new devices from devices.json, on top of the 10 built-in ones
+        # 52 devices from devices.json (2021-2026 expansion), on top of
+        # the 10 built-in ones
         devices = load_devices()
         self.assertIn("GP8P", devices)
         self.assertIn("IPH16PM", devices)
         self.assertIn("EOSR5", devices)
         self.assertIn("A7IV", devices)
         self.assertIn("SM-S918", devices)
-        self.assertEqual(len(devices), 15)
+        self.assertEqual(len(devices), 62)
         # The validator sees those new devices too
         self.assertIn("GP8P", DEVICE_MAP)
 
@@ -41,6 +42,34 @@ class TestEquipment(unittest.TestCase):
         self.assertEqual(find_device_by_exif("Apple iPhone 15 Pro Max"), "IPH15PM")
         self.assertIsNone(find_device_by_exif("Mystery Camera 3000"))
         self.assertIsNone(find_device_by_exif(None))
+
+    def test_find_by_exif_2021_2026_expansion(self):
+        # User's own phone first: narzo 50 5G (RMX3571)
+        self.assertEqual(find_device_by_exif("RMX3571"), "RMX3571")
+        self.assertEqual(find_device_by_exif("narzo 50 5G"), "RMX3571")
+        self.assertEqual(find_device_by_exif("Realme narzo 50 5G"), "RMX3571")
+        # Samsung / Xiaomi / Oppo / Vivo / Infinix / Pixel / Tecno
+        self.assertEqual(find_device_by_exif("SM-A556B"), "SM-A556")
+        self.assertEqual(find_device_by_exif("SM-S938B"), "SM-S938")
+        self.assertEqual(find_device_by_exif("Redmi 13C"), "23108RN04Y")
+        self.assertEqual(find_device_by_exif("Poco X6 Pro 5G"), "2311DRK48G")
+        self.assertEqual(find_device_by_exif("CPH2599"), "CPH2599")
+        self.assertEqual(find_device_by_exif("Oppo Reno11 5G"), "CPH2599")
+        self.assertEqual(find_device_by_exif("V2318"), "V2318")
+        self.assertEqual(find_device_by_exif("Infinix Note 40"), "X6853")
+        self.assertEqual(find_device_by_exif("Pixel 9 Pro"), "GP9P")
+        self.assertEqual(find_device_by_exif("Tecno Camon 20 Pro"), "CK7N")
+        # iPhone: Pro Max must win over the plain model (substring match)
+        self.assertEqual(find_device_by_exif("iPhone 16 Pro Max"), "IPH16PM")
+        self.assertEqual(find_device_by_exif("iPhone 16"), "IPH16")
+        self.assertEqual(find_device_by_exif("iPhone 14 Pro Max"), "IPH14PM")
+        # PCs are CPU-only in the registry (no GPU in processor strings)
+        for code in ("I5-12400F", "I7-13700K", "R5-5600", "R7-7800X3D",
+                     "M3-PRO", "I3-12100F", "I9-14900K", "R9-9950X"):
+            proc = get_device(code)["processor"]
+            self.assertNotIn("RTX", proc)
+            self.assertNotIn("Radeon", proc)
+            self.assertNotIn("GPU", proc)
 
     def test_register_and_remove_in_temp_file(self):
         tmp = Path(tempfile.mkdtemp()) / "devices.json"
@@ -79,8 +108,9 @@ class TestEquipment(unittest.TestCase):
 
     def test_list_devices(self):
         rows = list_devices()
-        self.assertGreaterEqual(len(rows), 15)
+        self.assertGreaterEqual(len(rows), 62)
         self.assertIn(("GP8P", "MOBILE", "Google Pixel 8 Pro"), rows)
+        self.assertIn(("RMX3571", "MOBILE", "Realme narzo 50 5G"), rows)
 
 
 if __name__ == "__main__":

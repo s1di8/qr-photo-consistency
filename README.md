@@ -169,12 +169,20 @@ the repo folder, then the repo's `demo-public.pem`.
   `cek.py`).
 - **Web demo** — `demo/app.py`, upload a photo, get a QR and a verdict
   in ~10 seconds.
-- **Device registry** — 15 devices (10 built in + 5 in `devices.json`).
+- **Device registry** — 62 devices (10 built in + 52 in `devices.json`):
+  popular Indonesian-market phones 2021–2026 (Samsung, Xiaomi/Redmi/Poco,
+  Oppo, Vivo, Realme incl. narzo 50 5G, Infinix, iPhone, Pixel, Tecno),
+  cameras, and PC CPUs — a PC is identified by CPU only, not GPU.
   Add a new one without touching validator code:
   `python3 register_device.py --code GP8P --model "Google Pixel 8 Pro" ...`
   EXIF camera models are matched to the registry automatically.
-- **61 tests, all passing** — V1, photo analysis, equipment, QR scan,
-  AI detection, V2.3 format, the web demo, and the simple
+- **Key registry (draft)** — `key_registry.py` + `keys.json`: trusted keys
+  with key ID, owner, expiry, and revocation. Verification with
+  `--registry keys.json` rejects expired/revoked keys (FAKE) and warns on
+  unknown keys; with no registry, verification behaves exactly as before.
+  Full design in `SIGNED_V2.md`.
+- **76 tests, all passing** — V1, photo analysis, equipment, QR scan,
+  AI detection, V2.3 format, the web demo, the key registry, and the simple
   `buat.py`/`cek.py` flow (1 expected failure: a documented detector miss).
 
 ## Installation
@@ -255,8 +263,12 @@ it is one signal among several, not a verdict on its own.
   strip the camera tag; then the check is skipped with a warning.
   Stripping EXIF evades the device check — that is why the origin
   detector and the hashes matter too.
-- **No trusted key registry (yet).** Anyone can generate a keypair and
-  sign anything. There is no key ID, expiry, or revocation.
+- **Key registry (draft, opt-in).** `key_registry.py` + `keys.json` record
+  trusted keys (key ID, owner, expiry, status). With `--registry`,
+  verification rejects expired/revoked keys; unknown keys warn-and-allow
+  (old QRs predate the registry). Without a registry, nothing changes.
+  Key ID inside the QR is a design proposal, not implemented yet — see
+  `SIGNED_V2.md` for the format implications and open decisions.
 - **Photo analysis is heuristic**, not a ML model — it can be unsure,
   and then it skips the check instead of guessing.
 - **No C2PA, watermark, or forensic analysis yet.** The on-image label
@@ -312,8 +324,8 @@ AI-generated guitar-at-sunset, and the AI-generated cafe-outfit man
   watermark ("narzo 50 5G / Kota Bogor | 2026.12.08 16:08"). The label
   only checks authenticity; it is neutral by design, not meant to make
   photos or people look bad.
-- **Device registry expansion (next week or the week after):** more
-  phone models plus PCs — a PC is identified by CPU only, not GPU.
+- **Device registry expansion (done Dec 2026):** 62 devices — popular
+  Indonesian-market phones 2021–2026 plus PC CPUs (CPU only, not GPU).
   Weather codes: many variants, follow the existing pattern.
 - **Web3 (later):** image hash + signer-key registry on-chain (e.g.
   Base); tying a wallet address to the photo/signature makes a scammer

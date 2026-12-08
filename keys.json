@@ -1,0 +1,28 @@
+{
+  "keys": [
+    {
+      "created": "2026-12-08",
+      "expires": "2027-12-08",
+      "fingerprint": "91f86f36d8f4ce16ccd10ddbe7ab75fe90ffc1b54a950495cbb7fa30ad93da4e",
+      "key_id": "demo-2026-12",
+      "owner": "qr-photo-consistency demo (demo/demo_public.pem)",
+      "status": "active"
+    },
+    {
+      "created": "2025-01-01",
+      "expires": "2025-06-01",
+      "fingerprint": "0000000000000000000000000000000000000000000000000000000000000000",
+      "key_id": "example-expired",
+      "owner": "EXAMPLE ONLY - a key whose expiry date has passed",
+      "status": "active"
+    },
+    {
+      "created": "2025-01-01",
+      "expires": "2027-01-01",
+      "fingerprint": "1111111111111111111111111111111111111111111111111111111111111111",
+      "key_id": "example-revoked",
+      "owner": "EXAMPLE ONLY - a key revoked after a leak",
+      "status": "revoked"
+    }
+  ]
+}

@@ -90,31 +90,31 @@ DEVICE_MAP = {
     "I5-12400F": {
         "type": "PC",
         "model": "Mid-Range Desktop PC",
-        "processor": "Intel Core i5-12400F + NVIDIA RTX 3060",
+        "processor": "Intel Core i5-12400F",
         "exif_keywords": (),
     },
     "I7-13700K": {
         "type": "PC",
         "model": "Workstation Desktop PC",
-        "processor": "Intel Core i7-13700K + NVIDIA RTX 4070",
+        "processor": "Intel Core i7-13700K",
         "exif_keywords": (),
     },
     "R5-5600": {
         "type": "PC",
         "model": "Mainstream Ryzen PC",
-        "processor": "AMD Ryzen 5 5600 + Radeon RX 6600",
+        "processor": "AMD Ryzen 5 5600",
         "exif_keywords": (),
     },
     "R7-7800X3D": {
         "type": "PC",
         "model": "High-End Gaming/Workstation PC",
-        "processor": "AMD Ryzen 7 7800X3D + NVIDIA RTX 4080",
+        "processor": "AMD Ryzen 7 7800X3D",
         "exif_keywords": (),
     },
     "M3-PRO": {
         "type": "PC",
         "model": "MacBook Pro 14 M3 Pro",
-        "processor": "Apple M3 Pro (12-Core CPU / 18-Core GPU)",
+        "processor": "Apple M3 Pro (12-Core CPU)",
         "exif_keywords": ("macbook", "apple"),
     },
 }
