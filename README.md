@@ -62,6 +62,12 @@ a small corner caption — verdict + timestamp — in the spirit of a phone
 camera watermark. Local demo only; it signs with a throwaway demo
 keypair and is never deployed publicly.
 
+The result can be downloaded as a text file ("Download hasil (.txt)").
+Privacy rule: the full address (GPS coordinates) is only readable
+inside the app. A download shows the fake percentage (`FAKE 87%`) and
+the location as codes — country code + city code (e.g. `CN / SHN` for
+Shenzhen) — never the full address.
+
 ## How it works
 
 Three layers, all checked by `cek.py`:
