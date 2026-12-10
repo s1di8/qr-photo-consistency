@@ -164,11 +164,13 @@ verdict jadi UNCERTAIN dan alasannya ditampilkan.</li>
 {% elif result.device_match %}ya{% else %}<strong>TIDAK — device mismatch</strong>{% endif %}</td></tr>
 <tr><th>Label AI di QR</th><td>{{ result.recorded_ai or "tidak ada (kode V2.1 lama)" }}</td></tr>
 <tr><th>Deteksi AI sekarang</th><td>{{ result.fresh_ai }}</td></tr>
+<tr><th>Sinyal deteksi AI</th><td>{{ result.origin_signals }}</td></tr>
 </table>
 <details><summary>Detail lengkap</summary><pre>{{ result.detail }}</pre></details>
 <h2>Download / bagikan hasil</h2>
-<p class="note">Hasil download TIDAK memuat alamat lengkap — hanya persentase
-fake dan kode lokasi (negara + kota).</p>
+<p class="note">Hasil download TIDAK memuat alamat lengkap — hanya kode
+lokasi (negara + kota), dan persentase fake bila hasilnya
+AI-GENERATED (bila UNCERTAIN tidak ada persentase fake).</p>
 <pre>{{ result.share }}</pre>
 <form action="/download" method="post">
 <input type="hidden" name="verdict_line" value="{{ result.integrity }} • {{ result.origin_display }}">
@@ -231,6 +233,13 @@ def share_text(verdict_line: str, fake_pct: int | None, qr_datetime: str | None,
     Privacy rule: the full address (GPS coordinates) is only readable
     inside the app. A download shows the fake percentage and the
     location as codes (country + city) instead — never the address.
+
+    Contract: fake_pct is only passed when the origin label is AI
+    (see _render_result). For UNCERTAIN there is no fake percentage —
+    the verdict line already says UNCERTAIN, and the p_ai behind it
+    is either a veto average of two disagreeing models (cafe man:
+    0.47) or a genuinely unsure model (jimbaran: 0.73); neither is
+    a "fake %" (Bug 1, 2026-12-10).
     """
     lines = ["QR Photo Check — result"]
     if fake_pct is not None:
@@ -273,7 +282,14 @@ def _render_result(photo_path: Path, qr_png: Path | None, qr_text: str | None,
     loc_codes = f"{codes[0]} / {codes[1]}" if codes else None
     loc_full = f"{gps[0]:.5f}, {gps[1]:.5f}" if gps else None
     p_ai = origin.get("p_ai")
-    fake_pct = round(p_ai * 100) if isinstance(p_ai, (int, float)) else None
+    # "FAKE xx%" only when the origin verdict is AI. For UNCERTAIN
+    # the p_ai is not a fake percentage (see share_text): a veto
+    # average of two disagreeing models, or an unsure model — and
+    # the two-axis design says UNCERTAIN carries no percentage.
+    # (Bug 1, 2026-12-10: cafe man showed "FAKE 47%" next to
+    # REAL • UNCERTAIN; jimbaran "FAKE 73%" next to UNCERTAIN.)
+    fake_pct = (round(p_ai * 100) if origin_label == "AI"
+                and isinstance(p_ai, (int, float)) else None)
     verdict_line = (f"{checked['integrity']} • "
                     f"{checked.get('origin_display') or 'UNCERTAIN'}")
     result = {
@@ -302,6 +318,12 @@ def _render_result(photo_path: Path, qr_png: Path | None, qr_text: str | None,
         "device_match": checked.get("device_match"),
         "recorded_ai": describe_ai(recorded) if recorded else None,
         "fresh_ai": describe_ai(checked["origin"]) if checked.get("origin") else "—",
+        # Bug 2 (2026-12-10): show the detection signals — including
+        # the face-veto reason ("face-model-disagrees") — so a
+        # UNCERTAIN origin can be told apart from a merely unsure
+        # model. "—" when the detection produced no signals.
+        "origin_signals": (", ".join(origin.get("signals", []))
+                           if origin.get("signals") else "—"),
         "detail": "\n".join(checked.get("lines", [])),
     }
     return render_template_string(PAGE, result=result)

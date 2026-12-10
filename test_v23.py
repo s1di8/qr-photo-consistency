@@ -128,6 +128,33 @@ class TestV23(unittest.TestCase):
         self.assertEqual(result["integrity"], "FAKE")
         self.assertIn("invalid signature", result["reason"])
 
+    def test_veto_signals_shown_in_detail_lines(self):
+        # Bug 2 (2026-12-10): when the fresh detection carries veto
+        # signals, verify() must name them in its detail lines, so
+        # cek.py --detail shows WHY the origin is UNCERTAIN instead
+        # of leaving the reader to guess. The veto no longer fires
+        # on current fixtures (Bug 4 index fix), so the detection is
+        # stubbed with a vetoed result here — this pins the
+        # rendering path, not the veto itself.
+        import verify_signed
+
+        info = self._sign(GUITAR)
+        vetoed = {"label": "UN", "confidence": 0.53, "method": "vit",
+                  "model": "manishpandey68/detection-of-ai-generated-images-through-ViT",
+                  "signals": ["no-camera-exif", "face-model-disagrees",
+                              "face-fraction-0.009"],
+                  "p_ai": 0.47}
+        old_detect = verify_signed.detect
+        verify_signed.detect = lambda _path: vetoed
+        try:
+            result = verify(GUITAR, info["qr"], self.pub)
+        finally:
+            verify_signed.detect = old_detect
+        lines = "\n".join(result["lines"])
+        self.assertIn("face-model-disagrees", lines)
+        self.assertIn("face-fraction-0.009", lines)
+        self.assertIn("veto", lines)
+
     def test_mismatch_downgrades_to_uncertain(self):
         # Rule 2: the maker cannot claim an AI image as real. The QR
         # is validly signed with a forged "real photo" label — the

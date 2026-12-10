@@ -50,12 +50,13 @@ images — the AI set is small, so treat these as indicative, not
 proof): the primary detector alone misses the cafe-outfit-man photo
 (test_fixtures/cafe-outfit-man-ai.jpg, a photorealistic AI portrait
 shown as a phone screenshot, p_ai 0.02 — called a real photo). V2.5
-(2026-12-10) adds the face-specialist veto above, so that photo now
-lands UNCERTAIN instead of a confident REAL. It also cannot prove a
-photo is real — it only says the image does not look like the AI
-images it was trained on. Detection is a signal, not proof; the
-integrity axis (signature + hashes) is what proves the file is the
-signed one.
+(2026-12-10) tried to fix that with a face-specialist veto, but the
+veto was built on an inverted label index (see the SECOND_MODEL_ID
+comment below) and does not work — the miss is still a confident
+REAL. It also cannot prove a photo is real — it only says the image
+does not look like the AI images it was trained on. Detection is a
+signal, not proof; the integrity axis (signature + hashes) is what
+proves the file is the signed one.
 
 Set QR_AI_MODEL to a local model directory or another HF model id to
 use a different (or pre-downloaded) model, e.g. for offline use or
@@ -65,6 +66,8 @@ heuristics.
 from __future__ import annotations
 
 import os
+import re
+import warnings
 from pathlib import Path
 
 MODEL_ID = "manishpandey68/detection-of-ai-generated-images-through-ViT"
@@ -76,9 +79,23 @@ MODEL_BASE = "google/vit-base-patch16-224-in21k"
 # and no threshold fixes a confident miss. This model is trained only
 # on faces, so it gets a VETO, not a vote: it can only pull a confident
 # REAL down to UNCERTAIN, never push anything to AI on its own. Same
-# ViT interface, index 1 = FAKE (verified 2026-12-10: it calls the
-# cafe man AI 0.92 — but also the real Jimbaran photo AI 0.92 and the
-# real harvest photo AI 0.87, which is why the veto is gated, below).
+# ViT interface — but NOT the same label order: its config puts FAKE
+# at index 0 (id2label {0: FAKE, 1: REAL}), so the AI index is read
+# from the config (see _ai_class_index), never assumed.
+#
+# CORRECTION 2026-12-10 (Bug 4): V2.5 originally assumed index 1 =
+# FAKE for this model ("verified empirically" by reading probs[1] and
+# calling it p_ai — circular). The config and the training dataset
+# (desireemcv/face-real-vs-fake, class_label {0: FAKE, 1: REAL}) both
+# say index 1 is REAL. The face model actually calls the cafe man
+# REAL 0.92 (and real faces REAL 0.63-0.92) — it does NOT flag the AI
+# portrait. The V2.5 veto only fired because the code misread P(REAL)
+# as P(AI). With the index fixed, the veto no longer fires on the
+# current fixtures and the cafe-man miss is back to a confident REAL
+# (see TestFaceVeto). The veto code stays — correctly indexed, it
+# fires if the face model ever confidently says AI — but the
+# face-specialist fix for the cafe-man miss does NOT work; finding a
+# verified face model (or another detector) is still open.
 SECOND_MODEL_ID = "desireemcv/vit-face-real-vs-fake"
 
 # The face model fires on images with no real face to judge (it was
@@ -137,6 +154,29 @@ def _second_model_dir() -> str | None:
     return override or SECOND_MODEL_ID
 
 
+def _ai_class_index(model) -> int:
+    """Index of the AI/FAKE class, read from the model's config labels.
+
+    Never assume an index: the primary model puts FAKE at 1
+    (id2label {0: REAL, 1: FAKE}) while the face model puts FAKE at 0
+    ({0: FAKE, 1: REAL}). V2.5 hardcoded index 1 for both and silently
+    inverted the face model — its veto fired exactly when the face
+    model was confident the photo was REAL. When no label names an AI
+    class, fall back to 1 with a loud warning: a wrong index flips
+    the verdict without any visible error.
+    """
+    id2label = getattr(model.config, "id2label", None) or {}
+    for idx, label in id2label.items():
+        if re.search(r"\b(fake|ai|synthetic)\b", str(label).lower()):
+            return int(idx)
+    warnings.warn(
+        "ai_detect: model config labels do not name an AI/FAKE class "
+        f"({dict(id2label)}); assuming the AI class is index 1 — "
+        "verify this, a wrong index silently flips the verdict",
+        UserWarning, stacklevel=2)
+    return 1
+
+
 def _load_vit(source: str):
     """Load a ViT image classifier from a local dir or HF id.
 
@@ -144,8 +184,9 @@ def _load_vit(source: str):
     training checkpoints (optimizer.pt etc.) that would waste hundreds
     of MB. Prefers the local cache (no network round-trip: the hub
     check through this VM's proxy is very slow) and only downloads
-    when the model is not cached yet. Returns (model, processor,
-    resolved_source), or raises.
+    when the model is not cached yet. Returns ((model, processor,
+    ai_index), resolved_source), or raises. ai_index is the AI/FAKE
+    class index from the model's own config (see _ai_class_index).
     """
     import torch
     from transformers import ViTForImageClassification, ViTImageProcessor
@@ -167,7 +208,7 @@ def _load_vit(source: str):
     processor = ViTImageProcessor.from_pretrained(source)
     model = ViTForImageClassification.from_pretrained(source)
     model.eval()
-    return (model, processor), source
+    return (model, processor, _ai_class_index(model)), source
 
 
 def _load_model():
@@ -257,18 +298,18 @@ def _detect_with_model(image_path: Path, loaded=None, source=None) -> dict:
     if loaded is None:
         loaded = _load_model()
         source = _MODEL_SOURCE or MODEL_ID
-    model, processor = loaded
+    model, processor, ai_index = loaded
     with Image.open(image_path) as img:
         image = img.convert("RGB")
     inputs = processor(images=image, return_tensors="pt")
     with torch.no_grad():
         logits = model(**inputs).logits
     probs = torch.softmax(logits, dim=-1)[0]
-    # Both supported models put the AI/FAKE class at index 1 and the
-    # real/human class at index 0 (dima806: human/AI-generated,
-    # manishpandey68: REAL/FAKE, desireemcv face model: REAL/FAKE —
-    # the last one verified empirically 2026-12-10).
-    p_ai = float(probs[1])
+    # The AI/FAKE class index comes from the model's own config
+    # (see _ai_class_index) — the two supported models disagree:
+    # primary manishpandey68 puts FAKE at 1, the face model at 0.
+    # Hardcoding 1 silently inverted the face model (Bug 4, 2026-12-10).
+    p_ai = float(probs[ai_index])
     if p_ai >= AI_CALL_THRESHOLD:
         label, confidence = LABEL_AI, p_ai
     elif p_ai <= REAL_CALL_THRESHOLD:

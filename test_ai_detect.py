@@ -64,14 +64,63 @@ class TestDetectorVit(unittest.TestCase):
         self.assertIn(result["label"], ("RL", "UN"), result)
 
 
+class TestAiClassIndex(unittest.TestCase):
+    """Bug 4 (2026-12-10): the AI/FAKE class index must come from the
+    model's own config, never a hardcoded 1. The two models disagree:
+    primary manishpandey68 puts FAKE at 1, the face model at 0."""
+
+    def _fake_model(self, id2label):
+        from types import SimpleNamespace
+        return SimpleNamespace(config=SimpleNamespace(id2label=id2label))
+
+    def test_primary_style_labels(self):
+        self.assertEqual(
+            ai_detect._ai_class_index(self._fake_model({0: "REAL", 1: "FAKE"})), 1)
+
+    def test_face_model_style_labels(self):
+        # The desireemcv face model: {0: FAKE, 1: REAL} — this is the
+        # index V2.5 got wrong by assuming 1.
+        self.assertEqual(
+            ai_detect._ai_class_index(self._fake_model({0: "FAKE", 1: "REAL"})), 0)
+
+    def test_ai_generated_label(self):
+        self.assertEqual(
+            ai_detect._ai_class_index(
+                self._fake_model({0: "human", 1: "ai-generated"})), 1)
+
+    def test_reversed_order_still_found(self):
+        self.assertEqual(
+            ai_detect._ai_class_index(self._fake_model({0: "FAKE", 1: "REAL"})), 0)
+
+    def test_unknown_labels_fall_back_to_1_with_warning(self):
+        with self.assertWarns(UserWarning):
+            self.assertEqual(
+                ai_detect._ai_class_index(
+                    self._fake_model({0: "LABEL_0", 1: "LABEL_1"})), 1)
+
+    def test_loaded_models_resolve_to_config_indices(self):
+        # Real configs, no inference: primary FAKE at 1, face FAKE at 0.
+        primary = ai_detect._load_model()
+        self.assertIsNotNone(primary, "detector model unavailable")
+        self.assertEqual(primary[2], 1)
+        second = ai_detect._load_second_model()
+        self.assertIsNotNone(second, "face model unavailable")
+        self.assertEqual(second[2], 0)
+
+
 class TestFaceVeto(unittest.TestCase):
     """V2.5: the face specialist vetoes a confident REAL it disputes.
 
-    Measured 2026-12-10 on the 4 local fixtures (primary p_ai /
-    face p_ai): cafe man 0.02 / 0.92, jalan 0.00 / 0.72,
-    guitar 0.99 / 0.73, jimbaran 0.73 / 0.92. The veto only fires
-    on a confident REAL + confident AI pair, so only the cafe man
-    changes — from a confident wrong REAL to UNCERTAIN.
+    CORRECTION 2026-12-10 (Bug 4): the veto as shipped was inverted.
+    The face model's config puts FAKE at index 0, but V2.5 read
+    probs[1] as p_ai — i.e. it read P(REAL) as P(AI). The face model
+    actually calls the cafe man REAL 0.92 (and real faces REAL
+    0.63-0.92), so with the index fixed the veto no longer fires on
+    any current fixture and the cafe-man miss is back to a confident
+    REAL. The veto code stays (correctly indexed) and fires if the
+    face model ever confidently says AI — but the face-specialist
+    fix for the cafe-man miss does NOT work. These tests pin the
+    corrected behaviour so the inversion cannot come back silently.
     """
 
     @classmethod
@@ -79,12 +128,27 @@ class TestFaceVeto(unittest.TestCase):
         cls.available = model_available()
         cls.second_available = ai_detect.second_model_status()["available"]
 
-    def test_cafe_man_no_longer_confident_real(self):
+    def test_cafe_man_miss_is_back_after_index_fix(self):
+        # The V2.5 headline result (cafe man -> UNCERTAIN) was an
+        # artefact of the inverted index. With the index fixed the
+        # face model calls him REAL, so no veto fires and the primary
+        # model's confident miss stands — honest, and a known gap.
         self.assertTrue(self.available, "detector model unavailable")
         self.assertTrue(self.second_available, "face model unavailable")
         result = ai_detect.detect(CAFE_MAN)
-        self.assertEqual(result["label"], "UN", result)
-        self.assertIn("face-model-disagrees", result["signals"])
+        self.assertEqual(result["label"], "RL", result)
+        self.assertAlmostEqual(result["p_ai"], 0.0195, places=3)
+        self.assertNotIn("face-model-disagrees", result["signals"])
+
+    def test_face_model_calls_cafe_man_real_not_ai(self):
+        # Direct check of the inversion: with the correct index 0,
+        # the face model says the AI portrait is REAL, not AI.
+        self.assertTrue(self.second_available, "face model unavailable")
+        second = ai_detect._load_second_model()
+        face = ai_detect._detect_with_model(CAFE_MAN, second,
+                                            ai_detect.SECOND_MODEL_ID)
+        self.assertEqual(face["label"], "RL", face)
+        self.assertLess(face["p_ai"], 0.25)
 
     def test_real_street_photo_still_real(self):
         self.assertTrue(self.available, "detector model unavailable")

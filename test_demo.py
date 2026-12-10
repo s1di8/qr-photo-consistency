@@ -19,6 +19,7 @@ from demo.app import DEMO_DIR, create_app, location_codes, share_text
 FIX = ROOT / "test_fixtures"
 JIMBARAN = FIX / "jimbaran-2016-real.jpg"
 GUITAR = FIX / "guitar-sunset-ai.jpg"
+CAFE_MAN = FIX / "cafe-outfit-man-ai.jpg"
 
 
 def extract_qr_text(html: str) -> str:
@@ -58,6 +59,51 @@ class TestDemo(unittest.TestCase):
         # Result-card layout: timestamp clearly visible below the verdict.
         self.assertIn("Waktu foto", r.text)
         self.assertIn("02 Dec 2026", r.text)  # Jimbaran EXIF capture time
+
+    def test_sign_jimbaran_no_fake_pct_in_share(self):
+        # Bug 1 (2026-12-10): jimbaran (UNCERTAIN, p_ai 0.73) showed
+        # "FAKE 73%" in the download/share text next to an UNCERTAIN
+        # verdict. UNCERTAIN carries no percentage.
+        with open(JIMBARAN, "rb") as f:
+            r = self.client.post("/sign", data={"photo": (f, "jimbaran.jpg")},
+                                 content_type="multipart/form-data")
+        self.assertEqual(r.status_code, 200, r.text[:500])
+        self.assertIn("UNCERTAIN", r.text)
+        self.assertNotIn("FAKE 73%", r.text)
+
+    def test_sign_cafe_man_no_fake_pct_in_share(self):
+        # Bug 1 (2026-12-10): the veto-averaged p_ai 0.47 was shown
+        # as "FAKE 47%" next to REAL • UNCERTAIN. No fake % for a
+        # non-AI verdict — neither the veto average (0.47) nor the
+        # raw primary p_ai (0.02 -> "FAKE 2%").
+        with open(CAFE_MAN, "rb") as f:
+            r = self.client.post("/sign", data={"photo": (f, "cafe.jpg")},
+                                 content_type="multipart/form-data")
+        self.assertEqual(r.status_code, 200, r.text[:500])
+        self.assertNotIn("FAKE 47%", r.text)
+        self.assertNotIn("FAKE 2%", r.text)
+
+    def test_sign_guitar_share_still_shows_fake_pct(self):
+        # The AI case keeps its "FAKE 99%" line in the share text.
+        with open(GUITAR, "rb") as f:
+            r = self.client.post("/sign", data={"photo": (f, "guitar.jpg")},
+                                 content_type="multipart/form-data")
+        self.assertEqual(r.status_code, 200, r.text[:500])
+        self.assertIn("AI-GENERATED", r.text)
+        self.assertIn("FAKE 99%", r.text)
+
+    def test_sign_shows_detection_signals(self):
+        # Bug 2 (2026-12-10): the result table shows the detection
+        # signals — including a veto reason when one fires — so an
+        # UNCERTAIN origin can be told apart from a merely unsure
+        # model. Jimbaran has no camera EXIF, so its signals must
+        # appear in the row.
+        with open(JIMBARAN, "rb") as f:
+            r = self.client.post("/sign", data={"photo": (f, "jimbaran.jpg")},
+                                 content_type="multipart/form-data")
+        self.assertEqual(r.status_code, 200, r.text[:500])
+        self.assertIn("Sinyal deteksi AI", r.text)
+        self.assertIn("no-camera-exif", r.text)
 
     def _sign_guitar(self) -> str:
         """Sign the guitar fixture via the demo; returns the QR text."""
@@ -153,6 +199,16 @@ class TestDownloadFormat(unittest.TestCase):
         self.assertIn("Location: CN / SHN", text)
         self.assertNotIn("22.54", text)
         self.assertNotIn("114.06", text)
+
+    def test_share_text_no_fake_pct_when_uncertain(self):
+        # Bug 1 (2026-12-10): with no fake_pct the share text must
+        # not contain any FAKE line at all — the verdict line already
+        # says UNCERTAIN.
+        text = share_text("REAL • UNCERTAIN", None,
+                          "08 Dec 2026, 16:27", "RMX3571", "ID / BGR")
+        self.assertNotIn("FAKE", text)
+        self.assertIn("REAL • UNCERTAIN", text)
+        self.assertIn("Location: ID / BGR", text)
 
     def test_download_route(self):
         app = create_app()

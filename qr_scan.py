@@ -33,6 +33,14 @@ def decode_qr_image(path: str | Path) -> str | None:
     each variant gets a try before giving up: the image as-is,
     upscaled 2x, grayscale + Otsu binarised, inverted, and inverted
     + binarised. Purely additive — the QR format is unchanged.
+
+    Variants are built lazily (Bug 3, 2026-12-10): the old code built
+    all five eagerly, so a 4000x3000 photo was upscaled to 8000x6000
+    (~576 MB) before the as-is attempt even ran. A variant is now
+    computed only if every earlier one failed, and the upscale is
+    skipped for images that are already large — a QR that big reads
+    fine at full size. First-success-wins and the variant order are
+    unchanged.
     """
     import cv2
 
@@ -40,22 +48,38 @@ def decode_qr_image(path: str | Path) -> str | None:
     if image is None:
         return None
     detector = cv2.QRCodeDetector()
-    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-    _t, binary = cv2.threshold(gray, 0, 255,
-                               cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-    variants = [
-        image,
-        cv2.resize(image, None, fx=2, fy=2,
-                   interpolation=cv2.INTER_CUBIC),
-        binary,
-        cv2.bitwise_not(gray),
-        cv2.bitwise_not(binary),
-    ]
-    for variant in variants:
+    for variant in _qr_variants(image):
         data, _points, _straight = detector.detectAndDecode(variant)
         if data:
             return data
     return None
+
+
+# Only upscale small images: upscaling a photo that is already large
+# (e.g. 4000x3000 -> 8000x6000) allocates ~576 MB for a variant that
+# a QR that big does not need.
+UPSCALE_MAX_DIM = 2000
+
+
+def _qr_variants(image):
+    """Preprocessing variants, lazily — one at a time, in try order.
+
+    Yields: the image as-is, upscaled 2x (small images only),
+    grayscale + Otsu binarised, inverted grayscale, inverted binary.
+    """
+    import cv2
+
+    yield image
+    height, width = image.shape[:2]
+    if max(height, width) <= UPSCALE_MAX_DIM:
+        yield cv2.resize(image, None, fx=2, fy=2,
+                         interpolation=cv2.INTER_CUBIC)
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    _t, binary = cv2.threshold(gray, 0, 255,
+                               cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    yield binary
+    yield cv2.bitwise_not(gray)
+    yield cv2.bitwise_not(binary)
 
 
 def decode_qr_url(url: str) -> str | None:

@@ -32,7 +32,7 @@ python3 buat.py photo.jpg              # pic becomes QR (photo.qr.png + photo.qr
 python3 cek.py photo.jpg photo.qr.png  # REAL • REAL PHOTO (99%)
 ```
 
-`buat.py` creates a signed V2.3 QR by default and re-checks it with
+`buat.py` creates a signed QR by default (V2.3 format — unchanged in V2.5) and re-checks it with
 `cek.py` right away. `cek.py` accepts the image as a local file or a URL,
 and the QR as a PNG/JPG file, a URL, a `.txt` file, or raw text. V1 and V2
 are detected automatically and the public key is found on its own (it
@@ -66,9 +66,10 @@ keypair and is never deployed publicly.
 
 The result can be downloaded as a text file ("Download hasil (.txt)").
 Privacy rule: the full address (GPS coordinates) is only readable
-inside the app. A download shows the fake percentage (`FAKE 87%`) and
-the location as codes — country code + city code (e.g. `CN / SHN` for
-Shenzhen) — never the full address.
+inside the app. A download shows the fake percentage (`FAKE 87%`) —
+only when the verdict is AI-GENERATED — and the location as codes —
+country code + city code (e.g. `CN / SHN` for Shenzhen) — never the
+full address.
 
 ## How it works
 
@@ -114,6 +115,35 @@ on the presented image and is compared with the recorded label:
   chat photos strip the camera tag, and that is "no device to compare",
   not a mismatch (a warning is shown instead).
 
+**V2.5 — face-veto + QR decode hardening.** The primary detector still
+misses some photorealistic AI portraits: it called the cafe-outfit man
+a real photo with 0.98 confidence. A second, face-specialist ViT
+(`desireemcv/vit-face-real-vs-fake`) was given a veto: when the primary
+model confidently says REAL but the face model confidently says AI —
+and a face is actually detected in the photo (YuNet gate: face at least
+0.5% of the image area, score at least 0.8) — the origin verdict becomes
+UNCERTAIN instead of a confident REAL. The veto can never produce an AI
+verdict on its own and never touches results the primary model already
+calls AI or UNCERTAIN. When the veto fires, the reported confidence is
+the average of the two disagreeing models — a measure of disagreement,
+not a probability. If the face model or the YuNet model file is missing,
+the veto is skipped (fail-closed) and the primary result stands.
+Because verification calls the same `detect()`, the veto applies at
+verify time as well. QR scanning (`qr_scan.py`) now retries with several
+preprocessing variants (as-is, upscale 2x, grayscale + Otsu, invert,
+invert + Otsu) so damaged or re-saved QR pictures still decode.
+
+> **Correction (2026-12-10): the veto shipped inverted.** The V2.5 code
+> read the AI probability from class index 1 for both models, but the
+> face model puts FAKE at index 0 (`id2label {0: FAKE, 1: REAL}`) — so
+> it was reading P(REAL) as P(AI). The "cafe-man → UNCERTAIN" result
+> was that inversion: the face model actually rates the photo 92%
+> REAL. With the class index fixed (read from each model's own config),
+> the veto does not fire on the cafe-man photo and it verifies as REAL
+> PHOTO (0.98) again — the miss is still open, and a different second
+> model (or approach) is needed to catch it. The QR decode retry above
+> is unaffected and works as described.
+
 ## QR formats
 
 ### V1 (unsigned)
@@ -154,9 +184,12 @@ the repo folder, then the repo's `demo-public.pem`.
 - **One-command flow** — `buat.py` / `cek.py`, no flags required.
 - **Two-axis verdict** — integrity + origin, always together; the
   origin label is blunt ("AI-GENERATED") by design, no softening.
-- **AI detection (V2.3)** — a ViT image classifier run locally on CPU
+- **AI detection (V2.3, V2.5)** — a ViT image classifier run locally on CPU
   (`manishpandey68/detection-of-ai-generated-images-through-ViT`);
-  the label comes from detection, never from the signer.
+  the label comes from detection, never from the signer. V2.5 adds a
+  face-specialist second model with a veto (see "How it works") — note
+  the veto shipped with an inverted class index and the chosen face
+  model does not catch the cafe-man portrait; the miss is still open.
 - **Device check (V2.3)** — QR device vs EXIF camera, surfaced as a
   named reason when they differ.
 - **Automatic photo analysis** — lighting (BRIGHT/DIM/DARK), weather,
@@ -166,6 +199,9 @@ the repo folder, then the repo's `demo-public.pem`.
   perceptual hash that survives JPEG re-encoding and resizing.
 - **QR scanning** — verify straight from a QR picture with `--qr-image`
   (local file or URL), no need to type the QR text.
+- **QR decode retry (V2.5)** — the scanner retries with several
+  preprocessing variants, so QR pictures that survived JPEG
+  re-encoding, downscaling, noise, or rotation still decode.
 - **URL verification** — check an image straight from its destination URL
   (`--url` on the verify scripts, or a URL as the image argument to
   `cek.py`).
@@ -183,9 +219,9 @@ the repo folder, then the repo's `demo-public.pem`.
   `--registry keys.json` rejects expired/revoked keys (FAKE) and warns on
   unknown keys; with no registry, verification behaves exactly as before.
   Full design in `SIGNED_V2.md`.
-- **76 tests, all passing** — V1, photo analysis, equipment, QR scan,
+- **97 tests, all passing** — V1, photo analysis, equipment, QR scan,
   AI detection, V2.3 format, the web demo, the key registry, and the simple
-  `buat.py`/`cek.py` flow (1 expected failure: a documented detector miss).
+  `buat.py`/`cek.py` flow.
 
 ## Installation
 
@@ -197,9 +233,17 @@ python3 -m venv ~/.venv-qr
 
 Requirements: Python 3.9+, Pillow, qrcode, cryptography, numpy,
 opencv-python-headless, torch (CPU), transformers, huggingface_hub,
-Flask (see `requirements.txt`). The AI model (~330 MB) downloads once
-from Hugging Face and is cached in `~/.cache/huggingface`; after that
-detection runs fully offline on CPU.
+Flask (see `requirements.txt`). The AI models download once from
+Hugging Face and are cached in `~/.cache/huggingface`: the primary
+detector (~330 MB) and the V2.5 face-specialist model (~340 MB); after
+that detection runs fully offline on CPU. V2.5 also needs a small
+face-detection model (YuNet ONNX, ~230 KB, from the opencv_zoo model
+zoo) at `~/.cache/qr-photo-consistency/face_detection_yunet_2023mar.onnx`
+— it is NOT downloaded automatically. Without that file the face-veto
+is silently skipped and detection falls back to the primary model
+(fail-closed). Override the paths with `QR_FACE_MODEL`; disable the
+veto entirely with `QR_AI_SECOND_MODEL=off`, and the face gate with
+`QR_FACE_MODEL=off`.
 
 ## Usage
 
@@ -245,16 +289,26 @@ it is one signal among several, not a verdict on its own.
 ## Limitations — read this
 
 - **AI detection is a signal, not proof.** Measured 2026-12-08 on a
-  small local set (7 real photos, 4 AI images): the detector caught
-  3 of 4 AI images and called 6 of 7 real photos real (the 7th, a dark
-  silhouette, landed UNCERTAIN rather than a confident call). It
-  **misses** one photorealistic AI portrait (the cafe-outfit man,
-  `test_fixtures/cafe-outfit-man-ai.jpg`) — it calls it a real photo
-  with 0.98 confidence. That miss is a documented test failure, and
-  the detector deep-dive is planned as V2.5. Detection only says the
-  image does not look like the AI images the model was trained on; it
-  cannot prove a photo is real. The integrity axis (signature +
-  hashes) is what proves the file is the signed one.
+  small local set (7 real photos, 4 AI images): the primary detector
+  caught 3 of 4 AI images and called 6 of 7 real photos real (the 7th,
+  a dark silhouette, landed UNCERTAIN rather than a confident call). It
+  confidently missed one photorealistic AI portrait (the cafe-outfit
+  man, `test_fixtures/cafe-outfit-man-ai.jpg`) — it called it a real
+  photo with 0.98 confidence. V2.5 (2026-12-10) tried to fix that miss
+  with a face-specialist veto, but the veto shipped inverted (it read
+  the face model's P(REAL) as P(AI)) and, with the class index
+  corrected, the face model rates the cafe-man photo 92% REAL — so the
+  veto does not fire and the photo still verifies as REAL PHOTO (0.98).
+  The miss is still open; a different second model (or approach) is
+  needed. The veto only helps portraits in principle: an AI image
+  with no detectable face that the primary model misses stays a
+  confident miss, and there is no fixture yet of a real photo with a
+  large face, so the false-veto direction (a real portrait pulled to
+  UNCERTAIN) is untested. The veto's thresholds were set from a
+  handful of fixtures — re-check them when new fixtures arrive.
+  Detection only says the image does not look like the AI images the
+  model was trained on; it cannot prove a photo is real. The integrity
+  axis (signature + hashes) is what proves the file is the signed one.
 - **V1 checks logical consistency, not authenticity.** A matching QR
   means the metadata fits the photo, not that the photo is real.
 - **V2 proves origin and integrity, not reality.** A signature proves
@@ -286,20 +340,26 @@ it is one signal among several, not a verdict on its own.
   license first — or switch back to the Apache-2.0
   `dima806/ai_vs_human_generated_image_detection` model with
   `QR_AI_MODEL=dima806/ai_vs_human_generated_image_detection`
-  (it catches fewer modern AI images: 0 of 4 on our local set).
+  (it catches fewer modern AI images: 0 of 4 on our local set). The
+  face-specialist second model (`desireemcv/vit-face-real-vs-fake`,
+  V2.5) has no checked license either — same flag applies.
 
 ## Tests
 
 ```bash
-~/.venv-qr/bin/python -m unittest discover   # 54 tests (~2.5 min: each
+~/.venv-qr/bin/python -m unittest discover   # 97 tests (~3 min: each
                                               # subprocess call loads the AI model)
 ~/.venv-qr/bin/python "Unit test Qr.py"       # 7 V1 tests
 ```
 
 Detector fixtures live in `test_fixtures/` (photos the user sent,
 labels from the user): a real 2016 Jimbaran silhouette, an
-AI-generated guitar-at-sunset, and the AI-generated cafe-outfit man
-(known miss — see Limitations).
+AI-generated guitar-at-sunset, the AI-generated cafe-outfit man, and a
+real Bogor street photo shot on a narzo 50 5G. Note: the photo (JPG)
+and QR-picture (PNG) fixtures are NOT in the GitHub repo — binary
+files cannot be pushed through the connector used for this repo — so a
+fresh clone fails the tests that read them. The `.txt` QR payloads are
+in the repo. To run the full suite locally, copy the fixtures in.
 
 ## Versioning
 
@@ -309,15 +369,21 @@ AI-generated guitar-at-sunset, and the AI-generated cafe-outfit man
 - **V2.1** — adds pHash so re-encoded/resized copies still verify,
   plus QR scanning and URL verification.
 - **V2.2** — README upgrade + flaky-test fix.
-- **V2.3 (current)** — AI-detection origin label (detection, not
+- **V2.3** — AI-detection origin label (detection, not
   self-declaration) + web demo + two-axis verdict (integrity • origin)
   + device-mismatch surfacing + photo timestamp in the result.
-- **V2.5 (planned, Thu 2026-12-10)** — detector deep-dive: fix the
-  cafe-outfit-man miss, wider eval set, threshold review.
+- **V2.5 (current)** — face-veto (shipped with an inverted class
+  index — see "How it works"; fix in progress), QR decode retry
+  hardening, and AI-detection-at-verify confirmed (already present
+  since V2.3).
 - **V3** — not started yet.
 
 ## Roadmap
 
+- **Public demo (V2.5.1, planned):** host the web demo publicly
+  (Hugging Face Spaces recommended — free CPU, the model stays
+  cached/warm) so anyone can try it in ~10 seconds without Python, for
+  TikTok / investor / grant links.
 - **On-image label (later, user to make):** AI/FAKE photos get a bottom
   stripe baked onto the picture reading "Image generated by AI" — it
   stays visible wherever the image is uploaded, unlike a platform's
@@ -338,4 +404,4 @@ AI-generated guitar-at-sunset, and the AI-generated cafe-outfit man
 
 ## Project status
 
-Current version: **V2.3** · Language: Python 3.9+ · License: see repo
+Current version: **V2.5** · Language: Python 3.9+ · License: not set yet (no LICENSE file in the repo)
