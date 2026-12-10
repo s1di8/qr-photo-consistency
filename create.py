@@ -30,6 +30,13 @@ def main() -> None:
     parser.add_argument("image", help="Image file (JPG/PNG)")
     parser.add_argument("--v1", action="store_true",
                         help="Plain QR without a signature (default: signed V2)")
+    parser.add_argument("--label", action="store_true",
+                        help="Also write a labeled copy of the photo "
+                             "(<stem>.labeled.<ext>): an 'Image generated "
+                             "by AI' stripe for AI photos, a corner "
+                             "watermark for real photos. The signed "
+                             "original is never modified; UNCERTAIN "
+                             "verdicts get no label.")
     args = parser.parse_args()
 
     image = Path(args.image)
@@ -61,7 +68,52 @@ def main() -> None:
 
     check = run(str(ROOT / "check.py"), str(image), str(out_png))
     print(f"Recheck: {check.stdout.strip()}")
+    if args.label and check.returncode == 0:
+        _label_copy(image, check.stdout, out_txt, args.v1)
     raise SystemExit(check.returncode)
+
+
+def _label_copy(image: Path, recheck_stdout: str, qr_txt: Path, is_v1: bool) -> None:
+    """Write the labeled copy for --label (see label_image.py).
+
+    Reuses the recheck's verdict line ("REAL • AI-GENERATED (100%)")
+    and the QR text's device/date/time — no extra model load.
+    """
+    from label_image import (
+        device_display_name,
+        format_photo_time,
+        label_image,
+    )
+
+    line = recheck_stdout.strip().splitlines()[-1] if recheck_stdout.strip() else ""
+    if " • " not in line:
+        print("Labeling skipped: could not read the recheck verdict.")
+        raise SystemExit(1)
+    origin = line.split(" • ", 1)[1].strip()
+    if origin.startswith("AI-GENERATED"):
+        verdict = "AI"
+    elif origin.startswith("REAL PHOTO"):
+        verdict = "REAL"
+    else:
+        print("No label: verdict is UNCERTAIN, nothing stamped.")
+        return
+
+    device = photo_time = None
+    if not is_v1 and qr_txt.exists():
+        parts = qr_txt.read_text().strip().split("|")
+        # V2: V2|<device>|...|<DDMMYYYY>|<HHMM>|...
+        if len(parts) >= 9 and parts[0] == "V2":
+            device = device_display_name(parts[1])
+            photo_time = format_photo_time(parts[7], parts[8])
+    try:
+        labeled = label_image(image, verdict, device=device, photo_time=photo_time)
+    except Exception as exc:  # noqa: BLE001 - explicit flag, fail loudly
+        print(f"Labeling failed: {exc}", file=sys.stderr)
+        raise SystemExit(1)
+    if labeled == image:
+        print("No label: nothing to stamp for this verdict.")
+    else:
+        print(f"Labeled copy: {labeled}")
 
 
 if __name__ == "__main__":
