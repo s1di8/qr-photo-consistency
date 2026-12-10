@@ -43,8 +43,8 @@ class TestDemo(unittest.TestCase):
     def test_index(self):
         r = self.client.get("/")
         self.assertEqual(r.status_code, 200)
-        self.assertIn("Buat QR", r.text)
-        self.assertIn("Deteksi selalu jalan", r.text)
+        self.assertIn("Create a QR", r.text)
+        self.assertIn("Detection always runs", r.text)
         self.assertIn("FAKE", r.text)
 
     def test_sign_jimbaran_two_axis(self):
@@ -57,7 +57,7 @@ class TestDemo(unittest.TestCase):
         self.assertIn("Device", r.text)
         self.assertIn("V2|", r.text)
         # Result-card layout: timestamp clearly visible below the verdict.
-        self.assertIn("Waktu foto", r.text)
+        self.assertIn("Photo time", r.text)
         self.assertIn("02 Dec 2026", r.text)  # Jimbaran EXIF capture time
 
     def test_sign_jimbaran_no_fake_pct_in_share(self):
@@ -102,7 +102,7 @@ class TestDemo(unittest.TestCase):
             r = self.client.post("/sign", data={"photo": (f, "jimbaran.jpg")},
                                  content_type="multipart/form-data")
         self.assertEqual(r.status_code, 200, r.text[:500])
-        self.assertIn("Sinyal deteksi AI", r.text)
+        self.assertIn("AI detection signals", r.text)
         self.assertIn("no-camera-exif", r.text)
 
     def _sign_guitar(self) -> str:
@@ -121,7 +121,7 @@ class TestDemo(unittest.TestCase):
         # Integrity REAL (the file is the signed one) + origin AI.
         self.assertIn("REAL", r.text)
         self.assertIn("AI-GENERATED", r.text)
-        self.assertIn("Waktu foto", r.text)
+        self.assertIn("Photo time", r.text)
 
     def test_verify_same_photo_and_edited_photo(self):
         qr_text = self._sign_guitar()

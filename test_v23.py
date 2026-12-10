@@ -128,32 +128,31 @@ class TestV23(unittest.TestCase):
         self.assertEqual(result["integrity"], "FAKE")
         self.assertIn("invalid signature", result["reason"])
 
-    def test_veto_signals_shown_in_detail_lines(self):
-        # Bug 2 (2026-12-10): when the fresh detection carries veto
-        # signals, verify() must name them in its detail lines, so
-        # cek.py --detail shows WHY the origin is UNCERTAIN instead
-        # of leaving the reader to guess. The veto no longer fires
-        # on current fixtures (Bug 4 index fix), so the detection is
-        # stubbed with a vetoed result here — this pins the
-        # rendering path, not the veto itself.
+    def test_second_opinion_signals_shown_in_detail_lines(self):
+        # Bug 2 (2026-12-10): when the fresh detection carries
+        # second-opinion signals, verify() must name them in its
+        # detail lines, so check.py --detail shows WHY the origin is
+        # AI instead of leaving the reader to guess. The detection
+        # is stubbed with a second-model-caught result here — this
+        # pins the rendering path, not the ensemble itself.
         import verify_signed
 
         info = self._sign(GUITAR)
-        vetoed = {"label": "UN", "confidence": 0.53, "method": "vit",
-                  "model": "manishpandey68/detection-of-ai-generated-images-through-ViT",
-                  "signals": ["no-camera-exif", "face-model-disagrees",
-                              "face-fraction-0.009"],
-                  "p_ai": 0.47}
+        flagged = {"label": "AI", "confidence": 0.99, "method": "vit",
+                   "model": "manishpandey68/detection-of-ai-generated-images-through-ViT",
+                   "signals": ["no-camera-exif", "second-model-ai"],
+                   "p_ai": 0.99,
+                   "second_model": "Organika/sdxl-detector",
+                   "second_p_ai": 0.99}
         old_detect = verify_signed.detect
-        verify_signed.detect = lambda _path: vetoed
+        verify_signed.detect = lambda _path: flagged
         try:
             result = verify(GUITAR, info["qr"], self.pub)
         finally:
             verify_signed.detect = old_detect
         lines = "\n".join(result["lines"])
-        self.assertIn("face-model-disagrees", lines)
-        self.assertIn("face-fraction-0.009", lines)
-        self.assertIn("veto", lines)
+        self.assertIn("second-model-ai", lines)
+        self.assertIn("second opinion", lines)
 
     def test_mismatch_downgrades_to_uncertain(self):
         # Rule 2: the maker cannot claim an AI image as real. The QR

@@ -7,9 +7,10 @@ The fixtures are real photos the user sent (test_fixtures/):
 - guitar-sunset-ai.jpg: likely AI-generated (label from the user,
   not independently verified).
 - cafe-outfit-man-ai.jpg: AI-generated (the TikTok reference man).
-  V2.5 FIXED the known miss: the primary model alone calls it a real
-  photo (p_ai ~0.02), but the face-specialist veto pulls that
-  confident REAL down to UNCERTAIN (see TestFaceVeto).
+  V4 FIXED the known miss: the primary model alone calls it a real
+  photo (p_ai ~0.02), but the second-opinion ensemble (Organika
+  sdxl-detector, p_ai ~0.997) pulls the max-rule verdict to
+  AI-GENERATED (see TestSecondOpinion).
 
 Run:  python3 test_ai_detect.py
 """
@@ -67,7 +68,9 @@ class TestDetectorVit(unittest.TestCase):
 class TestAiClassIndex(unittest.TestCase):
     """Bug 4 (2026-12-10): the AI/FAKE class index must come from the
     model's own config, never a hardcoded 1. The two models disagree:
-    primary manishpandey68 puts FAKE at 1, the face model at 0."""
+    primary manishpandey68 puts FAKE at 1, Organika puts
+    "artificial" at 0 — and the regex must match "artificial", or the
+    second model is silently inverted."""
 
     def _fake_model(self, id2label):
         from types import SimpleNamespace
@@ -77,11 +80,14 @@ class TestAiClassIndex(unittest.TestCase):
         self.assertEqual(
             ai_detect._ai_class_index(self._fake_model({0: "REAL", 1: "FAKE"})), 1)
 
-    def test_face_model_style_labels(self):
-        # The desireemcv face model: {0: FAKE, 1: REAL} — this is the
-        # index V2.5 got wrong by assuming 1.
+    def test_organika_style_labels(self):
+        # The Organika second model: {0: "artificial", 1: "human"} —
+        # "artificial" must resolve to index 0. This is the exact
+        # case V2.5's regex missed (it only knew fake|ai|synthetic)
+        # and would have inverted the model.
         self.assertEqual(
-            ai_detect._ai_class_index(self._fake_model({0: "FAKE", 1: "REAL"})), 0)
+            ai_detect._ai_class_index(
+                self._fake_model({0: "artificial", 1: "human"})), 0)
 
     def test_ai_generated_label(self):
         self.assertEqual(
@@ -99,28 +105,27 @@ class TestAiClassIndex(unittest.TestCase):
                     self._fake_model({0: "LABEL_0", 1: "LABEL_1"})), 1)
 
     def test_loaded_models_resolve_to_config_indices(self):
-        # Real configs, no inference: primary FAKE at 1, face FAKE at 0.
+        # Real configs, no inference: primary FAKE at 1, second
+        # "artificial" at 0.
         primary = ai_detect._load_model()
         self.assertIsNotNone(primary, "detector model unavailable")
         self.assertEqual(primary[2], 1)
         second = ai_detect._load_second_model()
-        self.assertIsNotNone(second, "face model unavailable")
+        self.assertIsNotNone(second, "second model unavailable")
         self.assertEqual(second[2], 0)
 
 
-class TestFaceVeto(unittest.TestCase):
-    """V2.5: the face specialist vetoes a confident REAL it disputes.
+class TestSecondOpinion(unittest.TestCase):
+    """V4: the second detector votes — p_ai is the max of the two.
 
-    CORRECTION 2026-12-10 (Bug 4): the veto as shipped was inverted.
-    The face model's config puts FAKE at index 0, but V2.5 read
-    probs[1] as p_ai — i.e. it read P(REAL) as P(AI). The face model
-    actually calls the cafe man REAL 0.92 (and real faces REAL
-    0.63-0.92), so with the index fixed the veto no longer fires on
-    any current fixture and the cafe-man miss is back to a confident
-    REAL. The veto code stays (correctly indexed) and fires if the
-    face model ever confidently says AI — but the face-specialist
-    fix for the cafe-man miss does NOT work. These tests pin the
-    corrected behaviour so the inversion cannot come back silently.
+    The V2.5 face-specialist veto is gone: the face model never
+    separated AI from real faces (p_ai 0.08 on the AI portrait) and
+    its veto only ever fired because V2.5 read its label index
+    backwards. The ensemble replaces it: Organika/sdxl-detector
+    rates the cafe man AI 0.997, so the max-rule verdict is
+    AI-GENERATED, while real photos stay safe because the second
+    model is near-zero on them. These tests pin the ensemble
+    behaviour so the cafe-man miss cannot come back silently.
     """
 
     @classmethod
@@ -128,58 +133,70 @@ class TestFaceVeto(unittest.TestCase):
         cls.available = model_available()
         cls.second_available = ai_detect.second_model_status()["available"]
 
-    def test_cafe_man_miss_is_back_after_index_fix(self):
-        # The V2.5 headline result (cafe man -> UNCERTAIN) was an
-        # artefact of the inverted index. With the index fixed the
-        # face model calls him REAL, so no veto fires and the primary
-        # model's confident miss stands — honest, and a known gap.
+    def test_cafe_man_ai_now_caught(self):
+        # The known miss, fixed: the primary alone calls him REAL
+        # (p_ai 0.02), but the second model says AI 0.997, so the
+        # ensemble verdict is AI — and the signal says which model
+        # caught him.
         self.assertTrue(self.available, "detector model unavailable")
-        self.assertTrue(self.second_available, "face model unavailable")
+        self.assertTrue(self.second_available, "second model unavailable")
         result = ai_detect.detect(CAFE_MAN)
-        self.assertEqual(result["label"], "RL", result)
-        self.assertAlmostEqual(result["p_ai"], 0.0195, places=3)
-        self.assertNotIn("face-model-disagrees", result["signals"])
+        self.assertEqual(result["label"], "AI", result)
+        self.assertAlmostEqual(result["p_ai"], 0.9971, places=3)
+        self.assertIn("second-model-ai", result["signals"])
+        # The recorded source is the resolved local snapshot path,
+        # not the HF id — just check it is the Organika model.
+        self.assertIn("Organika", result["second_model"])
 
-    def test_face_model_calls_cafe_man_real_not_ai(self):
-        # Direct check of the inversion: with the correct index 0,
-        # the face model says the AI portrait is REAL, not AI.
-        self.assertTrue(self.second_available, "face model unavailable")
+    def test_second_model_calls_cafe_man_ai(self):
+        # Direct check of the second model on all fixtures: the AI
+        # portrait is AI, every real photo is real.
+        self.assertTrue(self.second_available, "second model unavailable")
         second = ai_detect._load_second_model()
-        face = ai_detect._detect_with_model(CAFE_MAN, second,
+        cafe = ai_detect._detect_with_model(CAFE_MAN, second,
                                             ai_detect.SECOND_MODEL_ID)
-        self.assertEqual(face["label"], "RL", face)
-        self.assertLess(face["p_ai"], 0.25)
+        self.assertEqual(cafe["label"], "AI", cafe)
+        self.assertGreater(cafe["p_ai"], 0.75)
+        for path, name in ((JIMBARAN, "jimbaran"), (JALAN, "jalan")):
+            real = ai_detect._detect_with_model(path, second,
+                                                ai_detect.SECOND_MODEL_ID)
+            self.assertEqual(real["label"], "RL", f"{name}: {real}")
+            self.assertLess(real["p_ai"], 0.25)
+        if HARVEST.exists():
+            real = ai_detect._detect_with_model(HARVEST, second,
+                                                ai_detect.SECOND_MODEL_ID)
+            self.assertEqual(real["label"], "RL", f"harvest: {real}")
+            self.assertLess(real["p_ai"], 0.25)
 
     def test_real_street_photo_still_real(self):
         self.assertTrue(self.available, "detector model unavailable")
-        self.assertTrue(self.second_available, "face model unavailable")
+        self.assertTrue(self.second_available, "second model unavailable")
         result = ai_detect.detect(JALAN)
         self.assertEqual(result["label"], "RL", result)
 
     def test_ai_guitar_still_ai(self):
         self.assertTrue(self.available, "detector model unavailable")
-        self.assertTrue(self.second_available, "face model unavailable")
+        self.assertTrue(self.second_available, "second model unavailable")
         result = ai_detect.detect(GUITAR)
         self.assertEqual(result["label"], "AI", result)
 
     def test_jimbaran_still_not_called_ai(self):
         self.assertTrue(self.available, "detector model unavailable")
-        self.assertTrue(self.second_available, "face model unavailable")
+        self.assertTrue(self.second_available, "second model unavailable")
         result = ai_detect.detect(JIMBARAN)
         self.assertIn(result["label"], ("RL", "UN"), result)
 
-    def test_harvest_real_photo_not_vetoed(self):
-        # Regression: the first veto (no face gate) wrongly pulled
-        # this real harvest photo from RL to UN — the face model
-        # calls it AI 0.87 even though its faces are tiny. The gate
-        # (largest face 0.0021 of the area) must keep it REAL.
+    def test_harvest_real_photo_still_real(self):
+        # No face gate anymore: harvest stays REAL because BOTH
+        # models say so (primary 0.0009, second 0.0000), not
+        # because a gate kept a veto away.
         if not HARVEST.exists():
             self.skipTest("harvest fixture missing")
         self.assertTrue(self.available, "detector model unavailable")
-        self.assertTrue(self.second_available, "face model unavailable")
+        self.assertTrue(self.second_available, "second model unavailable")
         result = ai_detect.detect(HARVEST)
         self.assertEqual(result["label"], "RL", result)
-        self.assertNotIn("face-model-disagrees", result["signals"])
+        self.assertNotIn("second-model-ai", result["signals"])
 
 
 class TestDetectorHeuristic(unittest.TestCase):

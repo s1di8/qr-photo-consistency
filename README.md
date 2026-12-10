@@ -37,12 +37,12 @@ Free hosting (Modal Starter, no card on file). The first request can take ~30 s 
 ## Quick start — just two commands
 
 ```bash
-python3 buat.py photo.jpg              # pic becomes QR (photo.qr.png + photo.qr.txt)
-python3 cek.py photo.jpg photo.qr.png  # REAL • REAL PHOTO (99%)
+python3 create.py photo.jpg              # pic becomes QR (photo.qr.png + photo.qr.txt)
+python3 check.py photo.jpg photo.qr.png  # REAL • REAL PHOTO (99%)
 ```
 
-`buat.py` creates a signed QR by default (V2.3 format — unchanged in V2.5) and re-checks it with
-`cek.py` right away. `cek.py` accepts the image as a local file or a URL,
+`create.py` creates a signed QR by default (V2.3 format — unchanged in V2.5) and re-checks it with
+`check.py` right away. `check.py` accepts the image as a local file or a URL,
 and the QR as a PNG/JPG file, a URL, a `.txt` file, or raw text. V1 and V2
 are detected automatically and the public key is found on its own (it
 tries each known public key in turn — a wrong key fails the signature,
@@ -73,7 +73,7 @@ a small corner caption — verdict + timestamp — in the spirit of a phone
 camera watermark. Local demo only; it signs with a throwaway demo
 keypair and is never deployed publicly.
 
-The result can be downloaded as a text file ("Download hasil (.txt)").
+The result can be downloaded as a text file ("Download result (.txt)").
 Privacy rule: the full address (GPS coordinates) is only readable
 inside the app. A download shows the fake percentage (`FAKE 87%`) —
 only when the verdict is AI-GENERATED — and the location as codes —
@@ -82,7 +82,7 @@ full address.
 
 ## How it works
 
-Three layers, all checked by `cek.py`:
+Three layers, all checked by `check.py`:
 
 **V1 — logical consistency.** The QR carries metadata about the photo:
 device, three dominant colors, road visible or not, weather, date, and
@@ -124,7 +124,7 @@ on the presented image and is compared with the recorded label:
   chat photos strip the camera tag, and that is "no device to compare",
   not a mismatch (a warning is shown instead).
 
-**V2.5 — face-veto + QR decode hardening.** The primary detector still
+**V2.5 — face-veto + QR decode hardening (superseded in V4).** The primary detector still
 misses some photorealistic AI portraits: it called the cafe-outfit man
 a real photo with 0.98 confidence. A second, face-specialist ViT
 (`desireemcv/vit-face-real-vs-fake`) was given a veto: when the primary
@@ -150,8 +150,13 @@ invert + Otsu) so damaged or re-saved QR pictures still decode.
 > REAL. With the class index fixed (read from each model's own config),
 > the veto does not fire on the cafe-man photo and it verifies as REAL
 > PHOTO (0.98) again — the miss is still open, and a different second
-> model (or approach) is needed to catch it. The QR decode retry above
-> is unaffected and works as described.
+> model (or approach) is needed to catch it. V4 (2026-12-10) did that:
+> the face veto is gone, replaced by a second-opinion ensemble — a
+> second detector (`Organika/sdxl-detector`) always runs and
+> `p_ai = max(primary, second)`, so the cafe-man photo now verifies as
+> AI-GENERATED (Organika p_ai 0.9971, primary 0.0195). The YuNet face
+> gate is gone with the veto. The QR decode retry above is unaffected
+> and works as described.
 
 ## QR formats
 
@@ -190,7 +195,7 @@ the repo folder, then the repo's `demo-public.pem`.
 
 ## Features
 
-- **One-command flow** — `buat.py` / `cek.py`, no flags required.
+- **One-command flow** — `create.py` / `check.py`, no flags required.
 - **Two-axis verdict** — integrity + origin, always together; the
   origin label is blunt ("AI-GENERATED") by design, no softening.
 - **AI detection (V2.3, V2.5)** — a ViT image classifier run locally on CPU
@@ -213,7 +218,7 @@ the repo folder, then the repo's `demo-public.pem`.
   re-encoding, downscaling, noise, or rotation still decode.
 - **URL verification** — check an image straight from its destination URL
   (`--url` on the verify scripts, or a URL as the image argument to
-  `cek.py`).
+  `check.py`).
 - **Web demo** — `demo/app.py`, upload a photo, get a QR and a verdict
   in ~10 seconds.
 - **Device registry** — 62 devices (10 built in + 52 in `devices.json`):
@@ -230,7 +235,7 @@ the repo folder, then the repo's `demo-public.pem`.
   Full design in `SIGNED_V2.md`.
 - **97 tests, all passing** — V1, photo analysis, equipment, QR scan,
   AI detection, V2.3 format, the web demo, the key registry, and the simple
-  `buat.py`/`cek.py` flow.
+  `create.py`/`check.py` flow.
 
 ## Installation
 
@@ -258,11 +263,11 @@ veto entirely with `QR_AI_SECOND_MODEL=off`, and the face gate with
 
 | Command | What it does |
 |---|---|
-| `python3 buat.py photo.jpg` | Create a signed V2.3 QR (`photo.qr.png` + `photo.qr.txt`), self-checked |
-| `python3 buat.py photo.jpg --v1` | Same, but an unsigned V1 QR |
-| `python3 cek.py photo.jpg photo.qr.png` | One-line verdict: `REAL • REAL PHOTO (99%)` |
-| `python3 cek.py photo.jpg photo.qr.png --detail` | Full check output (timestamp, device, AI labels) |
-| `python3 cek.py <image-url> <qr-url>` | Same check, everything from URLs |
+| `python3 create.py photo.jpg` | Create a signed V2.3 QR (`photo.qr.png` + `photo.qr.txt`), self-checked |
+| `python3 create.py photo.jpg --v1` | Same, but an unsigned V1 QR |
+| `python3 check.py photo.jpg photo.qr.png` | One-line verdict: `REAL • REAL PHOTO (99%)` |
+| `python3 check.py photo.jpg photo.qr.png --detail` | Full check output (timestamp, device, AI labels) |
+| `python3 check.py <image-url> <qr-url>` | Same check, everything from URLs |
 | `python3 demo/app.py` | Web demo on http://127.0.0.1:5000 |
 | `python3 make_qr.py --image photo.jpg` | Create a V1 QR (older script) |
 | `python3 sign_qr.py --image photo.jpg` | Create a signed V2.3 QR (older script) |
@@ -307,17 +312,17 @@ it is one signal among several, not a verdict on its own.
   with a face-specialist veto, but the veto shipped inverted (it read
   the face model's P(REAL) as P(AI)) and, with the class index
   corrected, the face model rates the cafe-man photo 92% REAL — so the
-  veto does not fire and the photo still verifies as REAL PHOTO (0.98).
-  The miss is still open; a different second model (or approach) is
-  needed. The veto only helps portraits in principle: an AI image
-  with no detectable face that the primary model misses stays a
-  confident miss, and there is no fixture yet of a real photo with a
-  large face, so the false-veto direction (a real portrait pulled to
-  UNCERTAIN) is untested. The veto's thresholds were set from a
-  handful of fixtures — re-check them when new fixtures arrive.
-  Detection only says the image does not look like the AI images the
-  model was trained on; it cannot prove a photo is real. The integrity
-  axis (signature + hashes) is what proves the file is the signed one.
+  veto never fired. V4 (2026-12-10) replaced the veto with a
+  second-opinion ensemble: a second detector
+  (`Organika/sdxl-detector`) always runs and `p_ai` is the max of the
+  two, so the cafe-man photo is now caught (Organika 0.9971) and the
+  guitar AI photo stays caught (primary 0.9928), while the real
+  Jimbaran silhouette stays UNCERTAIN (0.7258) and the real Bogor and
+  harvest photos stay REAL. The ensemble was measured on 5 fixtures
+  only — do not treat it as detection solved. Detection only says the
+  image does not look like the AI images the model was trained on; it
+  cannot prove a photo is real. The integrity axis (signature +
+  hashes) is what proves the file is the signed one.
 - **V1 checks logical consistency, not authenticity.** A matching QR
   means the metadata fits the photo, not that the photo is real.
 - **V2 proves origin and integrity, not reality.** A signature proves
@@ -350,8 +355,9 @@ it is one signal among several, not a verdict on its own.
   `dima806/ai_vs_human_generated_image_detection` model with
   `QR_AI_MODEL=dima806/ai_vs_human_generated_image_detection`
   (it catches fewer modern AI images: 0 of 4 on our local set). The
-  face-specialist second model (`desireemcv/vit-face-real-vs-fake`,
-  V2.5) has no checked license either — same flag applies.
+  second model (`Organika/sdxl-detector`, V4) is CC-BY-NC-3.0 — fine
+  for demo and testing, not for commercial shipping; a permissively
+  licensed replacement is still needed before that.
 
 ## Tests
 

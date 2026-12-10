@@ -132,20 +132,20 @@ class TestQrScan(unittest.TestCase):
         cv2.imwrite(str(rotated_path), rotated)
         self.assertEqual(decode_qr_image(rotated_path), txt)
 
-    def test_verify_image_qr_image_asli(self):
+    def test_verify_image_qr_image_original(self):
         r = run("verify_image.py", "--image", str(HARVEST),
                 "--qr-image", str(ROOT / "qr-harvest.png"))
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("REAL / MATCH", r.stdout)
 
-    def test_verify_signed_qr_image_asli(self):
+    def test_verify_signed_qr_image_original(self):
         r = run("verify_signed.py", "--image", str(HARVEST),
                 "--qr-image", str(ROOT / "qr-v2-harvest.png"),
                 "--public-key", str(ROOT / "demo-public.pem"))
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("REAL • REAL PHOTO", r.stdout)
 
-    def test_verify_signed_qr_image_gambar_dipalsukan(self):
+    def test_verify_signed_qr_image_tampered(self):
         from PIL import Image
         flipped = self.tmp / "flipped.jpg"
         Image.open(HARVEST).transpose(Image.FLIP_LEFT_RIGHT).save(flipped)

@@ -315,19 +315,19 @@ def verify(image_path, qr_string: str, public_key_path, overrides: dict | None =
     out["origin"] = fresh_ai
     out["origin_display"] = origin_summary(fresh_ai)
     lines.append(f"AI detection now: {describe(fresh_ai)}")
-    # Bug 2 (2026-12-10): the veto reason used to be invisible — a
-    # UNCERTAIN verdict gave no hint whether the model was unsure or
-    # a confident REAL was vetoed. Name the veto signals here so
-    # --detail (and cek.py --detail, which prints these lines) shows
-    # why the origin is UNCERTAIN.
-    veto_signals = [s for s in fresh_ai.get("signals", [])
-                    if s.startswith(("face-model-", "face-fraction-"))]
-    if veto_signals:
+    # Bug 2 (2026-12-10): the second-opinion reason used to be
+    # invisible — an AI verdict gave no hint whether the primary
+    # model caught it or the second detector did. Name the
+    # second-opinion signals here so --detail (and check.py --detail,
+    # which prints these lines) shows why the origin is AI.
+    second_signals = [s for s in fresh_ai.get("signals", [])
+                      if s.startswith("second-model-")]
+    if second_signals:
         lines.append(
-            "AI detection note: face-specialist veto — "
-            + ", ".join(veto_signals)
-            + " (a confident REAL the face model disputes; "
-              "origin left UNCERTAIN)")
+            "AI detection note: second opinion — "
+            + ", ".join(second_signals)
+            + " (the second detector called this AI-generated; "
+              "the primary model alone would have missed it)")
     mismatch_reason = ai_mismatch(recorded_ai, fresh_ai)
     out["mismatch_reason"] = mismatch_reason
     if mismatch_reason:

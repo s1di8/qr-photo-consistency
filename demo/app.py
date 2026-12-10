@@ -84,7 +84,7 @@ def location_codes(lat: float, lon: float) -> tuple[str, str] | None:
     return None
 
 PAGE = """<!doctype html>
-<html lang="id"><head><meta charset="utf-8">
+<html lang="en"><head><meta charset="utf-8">
 <title>QR Photo Check — demo V2.3</title>
 <style>
 body{font-family:system-ui,sans-serif;max-width:760px;margin:2em auto;padding:0 1em;color:#222}
@@ -106,30 +106,31 @@ table{border-collapse:collapse} td,th{border:1px solid #ddd;padding:.4em .7em;te
 <p class="note">Upload a photo, get a signed QR, and see the verdict:
 <strong>integrity</strong> (is this the signed file?) &bull;
 <strong>origin</strong> (real photo or AI-generated?). The first check
-loads the AI model (~15 detik), the next ones take ~2 detik.</p>
+loads the AI model (~15 seconds), the next ones take ~2 seconds.</p>
 
-<h2>1. Buat QR dari foto</h2>
+<h2>1. Create a QR from a photo</h2>
 <form action="/sign" method="post" enctype="multipart/form-data">
 <input type="file" name="photo" accept="image/*" required>
-<button type="submit">Buat QR &amp; cek</button></form>
+<button type="submit">Create QR &amp; check</button></form>
 
-<h2>2. Cek foto + QR yang dibuat di demo ini</h2>
-<p class="note">Coba upload foto yang sudah diedit (crop / flip / filter)
-dengan QR yang sama — harusnya jadi FAKE.</p>
+<h2>2. Check a photo + QR made in this demo</h2>
+<p class="note">Try uploading an edited photo (crop / flip / filter)
+with the same QR — it should come out FAKE.</p>
 <form action="/verify" method="post" enctype="multipart/form-data">
-<p>Foto: <input type="file" name="photo" accept="image/*" required></p>
+<p>Photo: <input type="file" name="photo" accept="image/*" required></p>
 <p>QR: <input type="file" name="qr_image" accept="image/*">
-atau tempel isi QR: <input type="text" name="qr_text" size="40"></p>
-<button type="submit">Cek</button></form>
+or paste the QR content: <input type="text" name="qr_text" size="40"></p>
+<button type="submit">Check</button></form>
 
-<h2>Aturannya</h2>
+<h2>The rules</h2>
 <ul>
-<li>Deteksi selalu jalan langsung di gambar — label / watermark yang
-sudah nempel di foto tidak pernah dipercaya.</li>
-<li>Konten AI dilabel AI, titik — tidak bisa diklaim sebagai foto asli.</li>
-<li>Diedit setelah ditandatangani = FAKE, langsung.</li>
-<li>Device di QR vs device di EXIF foto juga dicek — kalau beda,
-verdict jadi UNCERTAIN dan alasannya ditampilkan.</li>
+<li>Detection always runs on the image itself — a label / watermark
+already on the photo is never trusted.</li>
+<li>AI content is labeled AI, period — nobody can claim it as a real photo.</li>
+<li>Edited after signing = FAKE, directly.</li>
+<li>The device in the QR vs the device in the photo's EXIF is also
+checked — if they differ, the verdict becomes UNCERTAIN and the
+reason is shown.</li>
 </ul>
 
 {% if result %}
@@ -138,13 +139,13 @@ verdict jadi UNCERTAIN dan alasannya ditampilkan.</li>
    timestamp (clearly visible), then the other details. #}
 <p class="big"><span class="badge {{ result.headline_class }}">{{ result.headline }}</span></p>
 <p class="two-axis">{{ result.integrity }} &bull; {{ result.origin_display }}</p>
-<p class="timestamp">Waktu foto (dari QR): <strong>{{ result.qr_datetime or "tidak tercatat" }}</strong>
-&nbsp;&middot;&nbsp; Dicek: {{ result.checked_at }}</p>
+<p class="timestamp">Photo time (from QR): <strong>{{ result.qr_datetime or "not recorded" }}</strong>
+&nbsp;&middot;&nbsp; Checked: {{ result.checked_at }}</p>
 <p>
 <span class="badge {{ result.integrity_class }}">{{ result.integrity }} — integrity</span>
 <span class="badge {{ result.origin_class }}">{{ result.origin_display }} — origin</span>
 </p>
-{% if result.reason %}<p><strong>Alasan:</strong> {{ result.reason }}</p>{% endif %}
+{% if result.reason %}<p><strong>Reason:</strong> {{ result.reason }}</p>{% endif %}
 <table>
 <tr><th>Foto</th><td><div class="photowrap"><img class="photo" src="/uploads/{{ result.photo }}">
 {# Corner caption in the spirit of a phone camera watermark
@@ -154,23 +155,23 @@ verdict jadi UNCERTAIN dan alasannya ditampilkan.</li>
 <div class="corner">{{ result.headline }}{% if result.qr_datetime %} &bull; {{ result.qr_datetime }}{% endif %}</div></div></td></tr>
 {% if result.qr_png %}<tr><th>QR (V2.3)</th><td><img class="qr" src="/uploads/{{ result.qr_png }}"><br>
 <code>{{ result.qr_text }}</code></td></tr>{% endif %}
-<tr><th>Location (in-app only)</th><td>{{ result.loc_full or "tidak tercatat" }}
-<span class="note">(alamat lengkap hanya di sini — hasil download hanya menampilkan kode lokasi)</span></td></tr>
+<tr><th>Location (in-app only)</th><td>{{ result.loc_full or "not recorded" }}
+<span class="note">(full address only here — the download shows location codes only)</span></td></tr>
 <tr><th>Confidence (origin)</th><td>{{ result.origin_confidence }}</td></tr>
 <tr><th>Method (origin)</th><td>{{ result.origin_method }}</td></tr>
-<tr><th>Device di QR</th><td>{{ result.device_qr or "—" }}</td></tr>
-<tr><th>Device di EXIF foto</th><td>{{ result.device_exif or "tidak ada (device check dilewati)" }}</td></tr>
-<tr><th>Device cocok?</th><td>{% if result.device_match is none %}tidak dicek (tidak ada camera EXIF)
-{% elif result.device_match %}ya{% else %}<strong>TIDAK — device mismatch</strong>{% endif %}</td></tr>
-<tr><th>Label AI di QR</th><td>{{ result.recorded_ai or "tidak ada (kode V2.1 lama)" }}</td></tr>
-<tr><th>Deteksi AI sekarang</th><td>{{ result.fresh_ai }}</td></tr>
-<tr><th>Sinyal deteksi AI</th><td>{{ result.origin_signals }}</td></tr>
+<tr><th>Device in QR</th><td>{{ result.device_qr or "—" }}</td></tr>
+<tr><th>Device in photo EXIF</th><td>{{ result.device_exif or "none (device check skipped)" }}</td></tr>
+<tr><th>Device match?</th><td>{% if result.device_match is none %}not checked (no camera EXIF)
+{% elif result.device_match %}yes{% else %}<strong>NO — device mismatch</strong>{% endif %}</td></tr>
+<tr><th>AI label in QR</th><td>{{ result.recorded_ai or "none (old V2.1 code)" }}</td></tr>
+<tr><th>AI detection now</th><td>{{ result.fresh_ai }}</td></tr>
+<tr><th>AI detection signals</th><td>{{ result.origin_signals }}</td></tr>
 </table>
-<details><summary>Detail lengkap</summary><pre>{{ result.detail }}</pre></details>
-<h2>Download / bagikan hasil</h2>
-<p class="note">Hasil download TIDAK memuat alamat lengkap — hanya kode
-lokasi (negara + kota), dan persentase fake bila hasilnya
-AI-GENERATED (bila UNCERTAIN tidak ada persentase fake).</p>
+<details><summary>Full detail</summary><pre>{{ result.detail }}</pre></details>
+<h2>Download / share result</h2>
+<p class="note">The download does NOT contain the full address — only location
+codes (country + city), and the fake percentage when the result is
+AI-GENERATED (no fake percentage for UNCERTAIN).</p>
 <pre>{{ result.share }}</pre>
 <form action="/download" method="post">
 <input type="hidden" name="verdict_line" value="{{ result.integrity }} • {{ result.origin_display }}">
@@ -178,7 +179,7 @@ AI-GENERATED (bila UNCERTAIN tidak ada persentase fake).</p>
 <input type="hidden" name="qr_datetime" value="{{ result.qr_datetime or '' }}">
 <input type="hidden" name="device_qr" value="{{ result.device_qr or '' }}">
 <input type="hidden" name="loc_codes" value="{{ result.loc_codes or '' }}">
-<button type="submit">Download hasil (.txt)</button></form>
+<button type="submit">Download result (.txt)</button></form>
 {% endif %}
 </body></html>"""
 
@@ -303,7 +304,7 @@ def _render_result(photo_path: Path, qr_png: Path | None, qr_text: str | None,
         "qr_datetime": checked.get("qr_datetime"),
         "checked_at": datetime.now().strftime("%d %b %Y, %H:%M"),
         "origin_confidence": (f"{origin.get('confidence', 0):.2f}"
-                              if origin_label != "UN" else "— (tidak yakin)"),
+                              if origin_label != "UN" else "— (not sure)"),
         "origin_method": origin.get("method", "—"),
         "loc_full": loc_full,
         "loc_codes": loc_codes,
@@ -319,9 +320,10 @@ def _render_result(photo_path: Path, qr_png: Path | None, qr_text: str | None,
         "recorded_ai": describe_ai(recorded) if recorded else None,
         "fresh_ai": describe_ai(checked["origin"]) if checked.get("origin") else "—",
         # Bug 2 (2026-12-10): show the detection signals — including
-        # the face-veto reason ("face-model-disagrees") — so a
-        # UNCERTAIN origin can be told apart from a merely unsure
-        # model. "—" when the detection produced no signals.
+        # the second-opinion reason ("second-model-ai") — so an AI
+        # origin caught by the second detector can be told apart
+        # from one the primary model caught. "—" when the detection
+        # produced no signals.
         "origin_signals": (", ".join(origin.get("signals", []))
                            if origin.get("signals") else "—"),
         "detail": "\n".join(checked.get("lines", [])),

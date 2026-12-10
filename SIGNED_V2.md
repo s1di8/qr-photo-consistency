@@ -67,7 +67,7 @@ shown together. REAL alone never describes a photo.
 | `INVALID QR FORMAT` | Not V2 format |
 
 `verify_signed.py` exits with code 0 only for REAL integrity, 1 otherwise.
-`cek.py` prints the same two-axis line; `--detail` adds the photo
+`check.py` prints the same two-axis line; `--detail` adds the photo
 timestamp (`Photo time (from QR): ...`), the device check, and both AI
 labels with confidence and method.
 
@@ -98,7 +98,7 @@ the fix, designed so existing QRs keep working.
 }
 ```
 
-- `key_id`: short human handle (e.g. `demo-2026-12`, `abang-main-2026`).
+- `key_id`: short human handle (e.g. `demo-2026-12`, `owner-main-2026`).
 - `fingerprint`: SHA-256 of the public key's DER encoding — the
   cryptographic identity of the key. Computed by
   `key_registry.key_fingerprint()` from a PEM file or key object.
@@ -164,7 +164,7 @@ as `key_id` / `key_fingerprint`). It does NOT change the QR string.
 Today the QR carries no key identity: the verifier only knows the
 key because the caller hands it a `--public-key` file. That means a
 verifier cannot tell, from the QR alone, whose key signed it — it
-must try keys (like `cek.py` already does) or trust the caller.
+must try keys (like `check.py` already does) or trust the caller.
 Putting the `key_id` in the QR would fix that. This is a DESIGN
 PROPOSAL ONLY — the V2.3 format is unchanged, and no code here
 implements it.
@@ -185,7 +185,7 @@ What it breaks / costs:
 
 - **Format change.** `parse_v2()` gains a 16-part branch; a 15-part
   code is still V2.3 and must keep verifying (old branch stays).
-  The QR gets longer (a `key_id` like `abang-main-2026` is 15 chars;
+  The QR gets longer (a `key_id` like `owner-main-2026` is 15 chars;
   a 16-hex prefix is 16 chars) — denser QR, needs a slightly larger
   print, same trade-off as V2.3 already made.
 - **Registry lookup becomes mandatory-ish.** A verifier that sees a

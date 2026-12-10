@@ -1,73 +1,77 @@
 # Deploy — Demo + API + PWA (Modal)
 
-Laporan deploy 10 Desember 2026. Demo, JSON API, dan PWA sudah online
-dan sudah dites langsung.
+Deploy report, 10 December 2026. The demo, JSON API, and PWA are
+online and have been tested live.
 
-## URL live
+## Live URLs
 
-- Demo (UI desktop): https://hormanehdeui--qr-photo-consistency-flask-app.us-east.modal.run/
-- PWA (mobile, bisa di-install di Android): https://hormanehdeui--qr-photo-consistency-flask-app.us-east.modal.run/pwa
+- Demo (desktop UI): https://hormanehdeui--qr-photo-consistency-flask-app.us-east.modal.run/
+- PWA (mobile, installable on Android): https://hormanehdeui--qr-photo-consistency-flask-app.us-east.modal.run/pwa
 - API: `GET /api/health`, `POST /api/sign`, `POST /api/verify`
 
 ## Hosting
 
-- **Modal**, workspace `hormanehdeui`, paket Starter — **gratis, tanpa kartu**.
-  Hanya $1 dari kredit $30/bln yang kebuka tanpa kartu; sisanya $29 kekunci
-  dan baru kebuka kalau daftar kartu (tidak dilakukan — aturan: jangan
-  pernah bayar). Kalau kredit $1 habis, workload berhenti sendiri,
-  tidak ada tagihan diam-diam.
-- 1 kontainer max, RAM 2 GiB, 1 CPU, scale-to-zero kalau sepi. Perkiraan
-  biaya: ~$0,063/jam kontainer aktif, jadi $1 ≈ 16 jam aktif/bulan —
-  cukup untuk demo ringan.
-- Model AI di-bake ke image saat build (`warmup_models.py`), jadi
-  cold start hanya load model ke RAM (~13–26 detik di tes), bukan
-  download ~670 MB.
+- **Modal**, workspace `hormanehdeui`, Starter plan — **free, no card**.
+  Only $1 of the $30/mo credit is unlocked without a card; the other
+  $29 stays locked and only unlocks when a card is registered (not
+  done — rule: never pay). When the $1 credit runs out, the workload
+  stops on its own — no silent charges.
+- Max 1 container, 2 GiB RAM, 1 CPU, scale-to-zero when idle. Estimated
+  cost: ~$0.063 per active container-hour, so $1 ≈ 16 active
+  hours/month — enough for a light demo.
+- The AI models are baked into the image at build time
+  (`warmup_models.py`), so a cold start only loads the models into RAM
+  (~13–26 seconds in tests), instead of downloading ~670 MB.
 
-## Cara deploy ulang
+## How to redeploy
 
-Source deploy ada di `~/workspace/qr-modal/` (di luar repo ini — lihat
-catatan di bawah):
+The deploy source lives in `~/workspace/qr-modal/` (outside this repo —
+see the note below):
 
 ```bash
 cd ~/workspace/qr-modal
 ~/.venv-qr/bin/python -u -m modal deploy modal_app.py
 ```
 
-Syarat CLI: `pip install 'modal[api-proxy-support]'` (dukungan proxy),
-PATH memuat `~/.venv-qr/bin`, dan `modal setup` sekali (token tersimpan
-di `~/.modal.toml`). Perhatian: Modal melarang build step sesudah
-`add_local_dir` — pakai `copy=True` supaya warmup tetap jalan.
+CLI requirements: `pip install 'modal[api-proxy-support]'` (proxy
+support), PATH must include `~/.venv-qr/bin`, and `modal setup` once
+(the token is stored in `~/.modal.toml`). Note: Modal forbids build
+steps after `add_local_dir` — use `copy=True` so warmup still runs.
 
-## Yang dites (10 Des 2026)
+## What was tested (10 Dec 2026)
 
-- `GET /health` dan `GET /api/health` → 200.
-- `POST /api/sign` foto jalan Bogor (narzo 50 5G) → **REAL • REAL PHOTO
-  (100%)**, device RMX3571 cocok, waktu foto 09 Des 2026 17:15.
-- `POST /api/verify` foto + `qr_text` hasil sign → **REAL • REAL PHOTO
-  (100%)**, signature valid, SHA-256 cocok.
-- Demo browser langsung (upload foto di UI, tombol "Buat QR & cek") →
-  hasil sama, tampil cepat.
-- PWA: `GET /pwa` 200, `manifest.json` valid (standalone, 2 ikon),
-  `sw.js` 200, ikon 192/512 200, sign ulang live → REAL 100%.
-- Akun Modal dibuat user sendiri via Google (hormanehdeui@gmail.com).
-  Tidak ada akun GitHub baru — GitHub tetap `s1di8` saja.
+- `GET /health` and `GET /api/health` → 200.
+- `POST /api/sign` with the Bogor street photo (narzo 50 5G) → **REAL •
+  REAL PHOTO (100%)**, device RMX3571 matches, photo time 09 Dec 2026
+  17:15.
+- `POST /api/verify` with the photo + the `qr_text` from signing →
+  **REAL • REAL PHOTO (100%)**, signature valid, SHA-256 match.
+- Live browser demo (upload a photo in the UI, "Create QR & check"
+  button) → same result, shown fast.
+- PWA: `GET /pwa` 200, `manifest.json` valid (standalone, 2 icons),
+  `sw.js` 200, icons 192/512 200, live re-sign → REAL 100%.
+- The Modal account was created by the user himself via Google
+  (hormanehdeui@gmail.com). No new GitHub account — GitHub stays
+  `s1di8` only.
 
-## Yang belum beres / diketahui
+## Known issues / open items
 
-- Halaman hasil `/sign` versi desktop menampilkan isi QR sebagai teks
-  saja — gambar QR (PNG) tidak kelihatan di pengecekan browser
-  10 Des 2026. Perlu dicek (PWA tidak kena: QR tampil dari base64).
-- Foto cafe-man AI masih lolos sebagai REAL PHOTO (98%) — miss
-  detektor masih terbuka sejak V2.5.
-- Fixture JPEG/PNG belum ada di GitHub (connector menolak file biner) —
-  fresh clone gagal di tes QR-scan sampai di-upload manual.
-- File deploy (`modal_app.py`, PWA, `MODAL.md`) **tidak** ada di repo
-  ini: kode API sempat dihapus dari repo publik 10 Des 2026 atas
-  permintaan pemilik ("biar aman", API lokal saja). Kalau mau
-  deploy dari repo, file-file itu harus diputuskan dulu mau di-push
-  atau tetap lokal.
+- The desktop `/sign` result page shows the QR content as text only —
+  the QR image (PNG) did not appear in the browser check on 10 Dec
+  2026. Needs a look (the PWA is not affected: its QR renders from
+  base64).
+- The AI cafe-man photo still passes as REAL PHOTO (98%) — the detector
+  miss is still open since V2.5.
+- The fixture JPEG/PNG files are not on GitHub yet (the connector
+  rejects binary files) — a fresh clone fails the QR-scan test until
+  they are uploaded manually.
+- The deploy files (`modal_app.py`, PWA, `MODAL.md`) are **not** in this
+  repo: the API code was removed from the public repo on 10 Dec 2026 at
+  the owner's request ("to be safe", API stays local). To deploy from
+  the repo, those files first need a decision: push them or keep them
+  local.
 
-## Berikutnya
+## Next
 
-- Cek bug dulu (sesuai rencana), lalu V4 — ruang lingkup V4 belum
-  ditentukan.
+- Bug hunt first (as planned), then V4 — V4 scope is now decided: full
+  English conversion of the whole project (this copy).

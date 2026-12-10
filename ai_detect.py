@@ -28,6 +28,19 @@ Layers, in order:
    project is ever shipped commercially, confirm its license first
    or switch back to the Apache-2.0 dima806 model with
    QR_AI_MODEL=dima806/ai_vs_human_generated_image_detection.
+1b. Second opinion (ensemble, method "vit"): a second detector
+   (Organika/sdxl-detector, a Swin classifier trained on
+   SDXL-generated images, labels artificial/human) always runs
+   alongside the primary, and p_ai is the MAX of the two — the
+   models fail on different images (the primary misses one
+   photorealistic AI portrait, the second misses a non-SDXL AI
+   photo), so the max-rule catches both while real photos stay
+   safe on the measured fixtures. The old face-specialist veto
+   (V2.5) was dropped: the face model never separated AI from real
+   faces (p_ai 0.08 on the AI portrait) and the veto only ever
+   fired because of an inverted label index. The second model is
+   CC-BY-NC-3.0 — fine for demo/testing, not for commercial
+   shipping (same flag as the primary's missing license).
 2. Heuristic signals (weak, supporting only, method "heur"): camera
    EXIF present or not, and similar file facts. These NEVER produce an
    AI or REAL verdict on their own — without the model the result is
@@ -45,18 +58,20 @@ a real dark-silhouette photo AI-generated (p_ai 0.73). "High
 confidence" for the verify-time mismatch rule is >= 0.75, which
 every AI/REAL call satisfies by construction.
 
-Known limits (measured 2026-12-08, local set: 7 real photos, 4 AI
-images — the AI set is small, so treat these as indicative, not
-proof): the primary detector alone misses the cafe-outfit-man photo
+Known limits (measured 2026-12-08 and 2026-12-10, local set: 5
+fixtures — 2 AI, 3 real — so treat these as indicative, not proof):
+the primary detector alone misses the cafe-outfit-man photo
 (test_fixtures/cafe-outfit-man-ai.jpg, a photorealistic AI portrait
-shown as a phone screenshot, p_ai 0.02 — called a real photo). V2.5
-(2026-12-10) tried to fix that with a face-specialist veto, but the
-veto was built on an inverted label index (see the SECOND_MODEL_ID
-comment below) and does not work — the miss is still a confident
-REAL. It also cannot prove a photo is real — it only says the image
-does not look like the AI images it was trained on. Detection is a
-signal, not proof; the integrity axis (signature + hashes) is what
-proves the file is the signed one.
+shown as a phone screenshot, p_ai 0.02 — called a real photo). The
+V4 ensemble (2026-12-10) fixes that measured miss: the second model
+rates the same photo AI 0.997, so the max-rule verdict is
+AI-GENERATED. V2.5 (2026-12-10) had tried a face-specialist veto
+instead, but the veto was built on an inverted label index and the
+face model never separated AI from real faces — it was dropped.
+Detection still cannot prove a photo is real — it only says the
+image does not look like the AI images it was trained on.
+Detection is a signal, not proof; the integrity axis (signature +
+hashes) is what proves the file is the signed one.
 
 Set QR_AI_MODEL to a local model directory or another HF model id to
 use a different (or pre-downloaded) model, e.g. for offline use or
@@ -74,41 +89,34 @@ MODEL_ID = "manishpandey68/detection-of-ai-generated-images-through-ViT"
 MODEL_LICENSE = "not stated on the model page (see module docstring)"
 MODEL_BASE = "google/vit-base-patch16-224-in21k"
 
-# V2.5 second opinion: a face specialist. The primary model confidently
-# missed one photorealistic AI portrait (cafe-outfit-man, p_ai 0.02),
-# and no threshold fixes a confident miss. This model is trained only
-# on faces, so it gets a VETO, not a vote: it can only pull a confident
-# REAL down to UNCERTAIN, never push anything to AI on its own. Same
-# ViT interface — but NOT the same label order: its config puts FAKE
-# at index 0 (id2label {0: FAKE, 1: REAL}), so the AI index is read
-# from the config (see _ai_class_index), never assumed.
+# V4 second opinion: an ensemble, not a veto. The primary model
+# confidently missed one photorealistic AI portrait (cafe-outfit-man,
+# p_ai 0.02), and no threshold fixes a confident miss. The second
+# model is a general AI detector (Organika/sdxl-detector, a Swin
+# classifier trained on SDXL-generated images), so it gets a VOTE,
+# not a veto: p_ai is the max of the two models' p_ai, and the
+# verdict comes from the usual 0.25/0.75 band. The two models fail
+# on different images — the primary misses cafe-man (0.02) but
+# catches the guitar photo (0.99); the second catches cafe-man
+# (0.997) but misses the guitar (0.12) — so the max-rule catches
+# both, and on the measured fixtures no real photo crosses 0.75
+# (jimbaran stays UNCERTAIN at 0.73, same as with the primary
+# alone; jalan and harvest stay REAL).
 #
-# CORRECTION 2026-12-10 (Bug 4): V2.5 originally assumed index 1 =
-# FAKE for this model ("verified empirically" by reading probs[1] and
-# calling it p_ai — circular). The config and the training dataset
-# (desireemcv/face-real-vs-fake, class_label {0: FAKE, 1: REAL}) both
-# say index 1 is REAL. The face model actually calls the cafe man
-# REAL 0.92 (and real faces REAL 0.63-0.92) — it does NOT flag the AI
-# portrait. The V2.5 veto only fired because the code misread P(REAL)
-# as P(AI). With the index fixed, the veto no longer fires on the
-# current fixtures and the cafe-man miss is back to a confident REAL
-# (see TestFaceVeto). The veto code stays — correctly indexed, it
-# fires if the face model ever confidently says AI — but the
-# face-specialist fix for the cafe-man miss does NOT work; finding a
-# verified face model (or another detector) is still open.
-SECOND_MODEL_ID = "desireemcv/vit-face-real-vs-fake"
-
-# The face model fires on images with no real face to judge (it was
-# trained on face crops), so the veto only runs when a face detector
-# (YuNet, OpenCV) actually finds a prominent face. Gate measured
-# 2026-12-10 on local images (largest-face area fraction / score):
-# cafe man 0.009 / 0.95, harvest 0.0021 / 0.72, jimbaran 0.0001 / 0.78,
-# guitar 0.0009 / 0.67, jalan: no face. The 0.005 / 0.8 cut keeps the
-# cafe-man fix while the harvest and Jimbaran photos stay untouched —
-# set on this small set, so re-check it when new fixtures arrive.
-FACE_MIN_FRACTION = 0.005
-FACE_MIN_SCORE = 0.8
-FACE_MODEL_DEFAULT = "~/.cache/qr-photo-consistency/face_detection_yunet_2023mar.onnx"
+# The V2.5 face specialist (desireemcv/vit-face-real-vs-fake) was
+# dropped: it never separated AI from real faces (p_ai 0.08 on the
+# AI portrait, 0.08-0.28 on real faces) and its veto only ever fired
+# because V2.5 read its label index backwards. Its YuNet face gate
+# went with it.
+#
+# Label order: Organika's config puts the AI class at index 0
+# (id2label {0: "artificial", 1: "human"}), so the AI index is read
+# from the config (see _ai_class_index), never assumed — and the
+# regex there must match "artificial", or the index silently falls
+# back to 1 and inverts the model (the exact Bug-4 failure mode).
+# License: CC-BY-NC-3.0 — fine for demo/testing, not for commercial
+# shipping.
+SECOND_MODEL_ID = "Organika/sdxl-detector"
 
 # Label codes used inside the V2.3 QR (short, to keep the QR small).
 LABEL_AI = "AI"
@@ -147,7 +155,7 @@ def _model_dir() -> str | None:
 
 
 def _second_model_dir() -> str | None:
-    """Where to load the face-specialist model from, or None to skip it."""
+    """Where to load the second-opinion model from, or None to skip it."""
     override = os.environ.get("QR_AI_SECOND_MODEL")
     if override == "off":
         return None
@@ -158,16 +166,21 @@ def _ai_class_index(model) -> int:
     """Index of the AI/FAKE class, read from the model's config labels.
 
     Never assume an index: the primary model puts FAKE at 1
-    (id2label {0: REAL, 1: FAKE}) while the face model puts FAKE at 0
-    ({0: FAKE, 1: REAL}). V2.5 hardcoded index 1 for both and silently
-    inverted the face model — its veto fired exactly when the face
-    model was confident the photo was REAL. When no label names an AI
-    class, fall back to 1 with a loud warning: a wrong index flips
-    the verdict without any visible error.
+    (id2label {0: REAL, 1: FAKE}) while the second model puts its AI
+    class at 0 ({0: "artificial", 1: "human"}). V2.5 hardcoded index
+    1 for both and silently inverted the face model — its veto fired
+    exactly when the face model was confident the photo was REAL.
+    The regex must name every AI label the supported models use,
+    including "artificial": without it the Organika index falls back
+    to 1 with a warning and the model is silently inverted — the
+    exact Bug-4 failure mode. When no label names an AI class, fall
+    back to 1 with a loud warning: a wrong index flips the verdict
+    without any visible error.
     """
     id2label = getattr(model.config, "id2label", None) or {}
     for idx, label in id2label.items():
-        if re.search(r"\b(fake|ai|synthetic)\b", str(label).lower()):
+        if re.search(r"\b(fake|ai|synthetic|artificial|generated)\b",
+                     str(label).lower()):
             return int(idx)
     warnings.warn(
         "ai_detect: model config labels do not name an AI/FAKE class "
@@ -177,8 +190,8 @@ def _ai_class_index(model) -> int:
     return 1
 
 
-def _load_vit(source: str):
-    """Load a ViT image classifier from a local dir or HF id.
+def _load_classifier(source: str):
+    """Load an image classifier from a local dir or HF id.
 
     Downloads only the files inference needs — the repo may also hold
     training checkpoints (optimizer.pt etc.) that would waste hundreds
@@ -187,9 +200,11 @@ def _load_vit(source: str):
     when the model is not cached yet. Returns ((model, processor,
     ai_index), resolved_source), or raises. ai_index is the AI/FAKE
     class index from the model's own config (see _ai_class_index).
+    Uses the Auto classes: the primary is a ViT, the second model is
+    a Swin, and the ViT-only loader fails on a Swin config.
     """
     import torch
-    from transformers import ViTForImageClassification, ViTImageProcessor
+    from transformers import AutoImageProcessor, AutoModelForImageClassification
 
     if not os.path.isdir(source):
         from huggingface_hub import snapshot_download
@@ -205,8 +220,8 @@ def _load_vit(source: str):
         except Exception:
             source = snapshot_download(source, allow_patterns=patterns)
     torch.set_num_threads(max(1, os.cpu_count() or 1))
-    processor = ViTImageProcessor.from_pretrained(source)
-    model = ViTForImageClassification.from_pretrained(source)
+    processor = AutoImageProcessor.from_pretrained(source)
+    model = AutoModelForImageClassification.from_pretrained(source)
     model.eval()
     return (model, processor, _ai_class_index(model)), source
 
@@ -222,7 +237,7 @@ def _load_model():
         _MODEL_ERROR = "model disabled (QR_AI_MODEL=off)"
         return None
     try:
-        _MODEL, _MODEL_SOURCE = _load_vit(source)
+        _MODEL, _MODEL_SOURCE = _load_classifier(source)
         return _MODEL
     except Exception as exc:  # noqa: BLE001 - model is best-effort
         _MODEL_ERROR = f"{type(exc).__name__}: {exc}"
@@ -230,7 +245,7 @@ def _load_model():
 
 
 def _load_second_model():
-    """Load the face-specialist veto model. None if unavailable."""
+    """Load the second-opinion ensemble model. None if unavailable."""
     global _SECOND_MODEL, _SECOND_MODEL_TRIED, _SECOND_MODEL_ERROR
     global _SECOND_MODEL_SOURCE
     if _SECOND_MODEL_TRIED:
@@ -241,7 +256,7 @@ def _load_second_model():
         _SECOND_MODEL_ERROR = "second model disabled (QR_AI_SECOND_MODEL=off)"
         return None
     try:
-        _SECOND_MODEL, _SECOND_MODEL_SOURCE = _load_vit(source)
+        _SECOND_MODEL, _SECOND_MODEL_SOURCE = _load_classifier(source)
         return _SECOND_MODEL
     except Exception as exc:  # noqa: BLE001 - model is best-effort
         _SECOND_MODEL_ERROR = f"{type(exc).__name__}: {exc}"
@@ -259,7 +274,7 @@ def model_status() -> dict:
 
 
 def second_model_status() -> dict:
-    """Whether the face-specialist veto model is usable."""
+    """Whether the second-opinion ensemble model is usable."""
     loaded = _load_second_model()
     return {
         "available": loaded is not None,
@@ -307,8 +322,9 @@ def _detect_with_model(image_path: Path, loaded=None, source=None) -> dict:
     probs = torch.softmax(logits, dim=-1)[0]
     # The AI/FAKE class index comes from the model's own config
     # (see _ai_class_index) — the two supported models disagree:
-    # primary manishpandey68 puts FAKE at 1, the face model at 0.
-    # Hardcoding 1 silently inverted the face model (Bug 4, 2026-12-10).
+    # primary manishpandey68 puts FAKE at 1, Organika puts
+    # "artificial" at 0. Hardcoding 1 silently inverted the old face
+    # model (Bug 4, 2026-12-10).
     p_ai = float(probs[ai_index])
     if p_ai >= AI_CALL_THRESHOLD:
         label, confidence = LABEL_AI, p_ai
@@ -328,81 +344,48 @@ def _detect_with_model(image_path: Path, loaded=None, source=None) -> dict:
     }
 
 
-def _largest_face_fraction(image_path: Path) -> float | None:
-    """Largest detected face as a fraction of image area, or None.
+def _second_opinion(primary: dict, image_path: Path) -> dict | None:
+    """V4: the second detector votes — p_ai is the max of the two.
 
-    YuNet (cv2.FaceDetectorYN) with the ONNX model cached under
-    ~/.cache/qr-photo-consistency (QR_FACE_MODEL overrides the path,
-    "off" disables the gate). Only faces scoring >= FACE_MIN_SCORE
-    count. None means the gate is unavailable — the caller then
-    skips the veto rather than guessing.
+    Returns a replacement result built from max(primary p_ai,
+    second p_ai) under the usual 0.25/0.75 band. The second model
+    always runs when it loads: it catches the AI portrait the
+    primary confidently misses (cafe-man: primary 0.02, second
+    0.997), and the max-rule keeps real photos safe because the
+    second model is near-zero on them. A "second-model-ai" signal
+    marks verdicts the primary alone would have missed, so the
+    detail output can say why the photo is AI. Returns None when
+    the second model cannot load — then the primary result stands.
     """
-    override = os.environ.get("QR_FACE_MODEL")
-    if override == "off":
-        return None
-    model_path = override or os.path.expanduser(FACE_MODEL_DEFAULT)
-    if not os.path.isfile(model_path):
-        return None
-    try:
-        import cv2
-
-        image = cv2.imread(str(image_path))
-        if image is None:
-            return None
-        height, width = image.shape[:2]
-        detector = cv2.FaceDetectorYN_create(model_path, "",
-                                             (width, height))
-        detector.setScoreThreshold(FACE_MIN_SCORE)
-        _ok, faces = detector.detect(image)
-        if faces is None or len(faces) == 0:
-            return 0.0
-        return max(float(f[2] * f[3]) / (width * height) for f in faces)
-    except Exception:  # noqa: BLE001 - gate is best-effort
-        return None
-
-
-def _face_veto(primary: dict, image_path: Path) -> dict | None:
-    """V2.5: let the face specialist veto a confident REAL call.
-
-    Returns a replacement UNCERTAIN result when the primary model is
-    confidently sure the photo is real but the face model is
-    confidently sure it is AI-generated — the exact shape of the
-    cafe-man miss (primary RL 0.98, face AI 0.92). The veto only
-    runs when a face detector finds a prominent face (see
-    _largest_face_fraction): without that gate the face model also
-    vetoed real photos with tiny or no faces (harvest photo,
-    face AI 0.87). Otherwise None: the veto never creates an AI
-    call and never touches an AI or UNCERTAIN primary result, so it
-    cannot add false AI verdicts. The second model loads only on
-    this path, so AI/UNCERTAIN primaries pay no extra cost. Any
-    load failure means no veto.
-    """
-    if primary["label"] != LABEL_REAL:
-        return None
-    fraction = _largest_face_fraction(image_path)
-    if fraction is None or fraction < FACE_MIN_FRACTION:
-        return None
     second = _load_second_model()
     if second is None:
         return None
     try:
-        face = _detect_with_model(image_path, second,
-                                  _SECOND_MODEL_SOURCE or SECOND_MODEL_ID)
-    except Exception:  # noqa: BLE001 - veto is best-effort
+        other = _detect_with_model(image_path, second,
+                                   _SECOND_MODEL_SOURCE or SECOND_MODEL_ID)
+    except Exception:  # noqa: BLE001 - second opinion is best-effort
         return None
-    if face["label"] != LABEL_AI:
-        return None
-    p_ai = round((primary["p_ai"] + face["p_ai"]) / 2, 4)
+    p_ai = round(max(primary["p_ai"], other["p_ai"]), 4)
+    if p_ai >= AI_CALL_THRESHOLD:
+        label, confidence = LABEL_AI, p_ai
+    elif p_ai <= REAL_CALL_THRESHOLD:
+        label, confidence = LABEL_REAL, 1.0 - p_ai
+    else:
+        # In between: the ensemble leans one way but not enough to
+        # call it. Confidence is the probability of the nearest call.
+        label, confidence = LABEL_UNCERTAIN, max(p_ai, 1.0 - p_ai)
+    signals = list(primary["signals"])
+    if other["label"] == LABEL_AI and primary["label"] != LABEL_AI:
+        signals.append("second-model-ai")
     return {
-        "label": LABEL_UNCERTAIN,
-        "confidence": round(max(p_ai, 1.0 - p_ai), 4),
+        "label": label,
+        "confidence": round(confidence, 4),
         "method": METHOD_MODEL,
         "model": primary["model"],
-        "signals": [*primary["signals"], "face-model-disagrees",
-                    f"face-fraction-{fraction:.3f}"],
+        "signals": signals,
         "p_ai": p_ai,
-        "second_model": face["model"],
-        "second_p_ai": face["p_ai"],
+        "second_model": other["model"],
+        "second_p_ai": other["p_ai"],
     }
 
 
@@ -430,9 +413,9 @@ def detect(image) -> dict:
     if loaded is not None:
         try:
             result = _detect_with_model(path)
-            # V2.5 face veto: a confident REAL the face specialist
-            # disputes becomes UNCERTAIN instead of a confident miss.
-            return _face_veto(result, path) or result
+            # V4 ensemble: the second detector votes — p_ai is the
+            # max of the two, so the cafe-man miss is caught.
+            return _second_opinion(result, path) or result
         except Exception as exc:  # noqa: BLE001 - model failed: fall back
             _MODEL_ERROR = f"{type(exc).__name__}: {exc}"
     return {

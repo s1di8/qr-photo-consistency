@@ -3,12 +3,12 @@
 ## The easiest way — just two commands
 
 ```bash
-python3 buat.py photo.jpg              # pic becomes QR (photo.qr.png + photo.qr.txt)
-python3 cek.py photo.jpg photo.qr.png  # REAL / FAKE / UNCERTAIN
+python3 create.py photo.jpg              # pic becomes QR (photo.qr.png + photo.qr.txt)
+python3 check.py photo.jpg photo.qr.png  # REAL / FAKE / UNCERTAIN
 ```
 
-`buat.py` creates a signed V2 QR (keys are created automatically
-if missing). `cek.py` accepts an image file or URL, and a QR as a PNG
+`create.py` creates a signed V2 QR (keys are created automatically
+if missing). `check.py` accepts an image file or URL, and a QR as a PNG
 file, URL, .txt file, or raw text — V1/V2 are detected automatically,
 and the public key is found on its own. Add `--detail` to see the
 full check output. Each step is detailed below; the older scripts
