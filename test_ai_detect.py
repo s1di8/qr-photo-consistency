@@ -11,6 +11,11 @@ The fixtures are real photos the user sent (test_fixtures/):
   photo (p_ai ~0.02), but the second-opinion ensemble (Organika
   sdxl-detector, p_ai ~0.997) pulls the max-rule verdict to
   AI-GENERATED (see TestSecondOpinion).
+- selfie-red-shirt-real.jpg: a real fresh selfie from the user's
+  narzo 50 5G (matching camera EXIF). V4.1: the ensemble
+  false-positived it (primary 0.003 REAL, Organika 0.93 AI), so
+  the EXIF tiebreaker trusts the primary when the models strongly
+  disagree and the photo has camera EXIF (see TestExifTiebreak).
 
 Run:  python3 test_ai_detect.py
 """
@@ -30,6 +35,7 @@ JIMBARAN = FIX / "jimbaran-2016-real.jpg"
 GUITAR = FIX / "guitar-sunset-ai.jpg"
 CAFE_MAN = FIX / "cafe-outfit-man-ai.jpg"
 JALAN = FIX / "jalan-bogor-narzo-real.jpg"
+SELFIE = FIX / "selfie-red-shirt-real.jpg"
 # Real harvest photo also used by test_simple / test_qr_scan.
 HARVEST = Path.home() / "workspace/user/files/1000907693_0_9tih.jpg"
 
@@ -197,6 +203,98 @@ class TestSecondOpinion(unittest.TestCase):
         result = ai_detect.detect(HARVEST)
         self.assertEqual(result["label"], "RL", result)
         self.assertNotIn("second-model-ai", result["signals"])
+
+
+class TestExifTiebreak(unittest.TestCase):
+    """V4.1: when the two models strongly disagree, camera EXIF
+    breaks the tie in favour of the primary (real) call.
+
+    The red-shirt selfie is a real fresh narzo photo the live PWA
+    flagged AI-GENERATED at 96%: primary 0.003 REAL, Organika
+    0.93 AI, and the max-rule took the 0.93. The cafe-man AI
+    portrait is the mirror image (primary 0.02, Organika 0.997)
+    — the only evidence separating them is camera EXIF, which
+    the selfie has and cafe-man lacks. These tests pin that the
+    tiebreaker fires exactly there and nowhere else.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.available = model_available()
+        cls.second_available = ai_detect.second_model_status()["available"]
+
+    def test_selfie_real_with_exif_tiebreak(self):
+        self.assertTrue(self.available, "detector model unavailable")
+        self.assertTrue(self.second_available, "second model unavailable")
+        result = ai_detect.detect(SELFIE)
+        self.assertEqual(result["label"], "RL", result)
+        self.assertIn("exif-tiebreak", result["signals"])
+        self.assertNotIn("second-model-ai", result["signals"])
+        # Pin the disagreement itself: Organika really did call
+        # this real photo AI, so the test is not passing because
+        # the second model changed its mind.
+        self.assertGreater(result["second_p_ai"], 0.75, result)
+        self.assertLess(result["p_ai"], 0.25, result)
+
+    def test_cafe_man_still_ai_no_tiebreak(self):
+        # No camera EXIF on the AI portrait, so the max-rule
+        # stands and it stays caught.
+        self.assertTrue(self.available, "detector model unavailable")
+        self.assertTrue(self.second_available, "second model unavailable")
+        result = ai_detect.detect(CAFE_MAN)
+        self.assertEqual(result["label"], "AI", result)
+        self.assertNotIn("exif-tiebreak", result["signals"])
+        self.assertIn("second-model-ai", result["signals"])
+
+    def test_guitar_still_ai(self):
+        # Primary already says AI, so the tiebreaker (which only
+        # protects a confident primary REAL call) cannot fire.
+        self.assertTrue(self.available, "detector model unavailable")
+        self.assertTrue(self.second_available, "second model unavailable")
+        result = ai_detect.detect(GUITAR)
+        self.assertEqual(result["label"], "AI", result)
+        self.assertNotIn("exif-tiebreak", result["signals"])
+
+    def test_jimbaran_still_uncertain(self):
+        # Primary is UNCERTAIN here, not confidently REAL, so the
+        # tiebreaker cannot fire and the verdict is unchanged.
+        self.assertTrue(self.available, "detector model unavailable")
+        self.assertTrue(self.second_available, "second model unavailable")
+        result = ai_detect.detect(JIMBARAN)
+        self.assertEqual(result["label"], "UN", result)
+        self.assertNotIn("exif-tiebreak", result["signals"])
+
+    def test_jalan_still_real_without_tiebreak(self):
+        # Both models agree it is real, so no disagreement and
+        # no tiebreaker — the label is REAL for the ordinary reason.
+        self.assertTrue(self.available, "detector model unavailable")
+        self.assertTrue(self.second_available, "second model unavailable")
+        result = ai_detect.detect(JALAN)
+        self.assertEqual(result["label"], "RL", result)
+        self.assertNotIn("exif-tiebreak", result["signals"])
+
+    def test_stripped_exif_selfie_has_no_tiebreak(self):
+        # Control: the same selfie with EXIF stripped must NOT
+        # get the tiebreaker — this proves the EXIF condition is
+        # what flips it. Saved as PNG (lossless) so the pixels
+        # the models see are identical, only the metadata is gone.
+        import tempfile
+
+        from PIL import Image
+
+        self.assertTrue(self.available, "detector model unavailable")
+        self.assertTrue(self.second_available, "second model unavailable")
+        with tempfile.TemporaryDirectory() as tmp:
+            stripped = Path(tmp) / "selfie-no-exif.png"
+            with Image.open(SELFIE) as img:
+                img.convert("RGB").save(stripped, format="PNG")
+            result = ai_detect.detect(stripped)
+            self.assertIn("no-camera-exif", result["signals"], result)
+            self.assertNotIn("exif-tiebreak", result["signals"])
+            # Without EXIF the max-rule stands: Organika's AI call
+            # wins and the photo is (wrongly) AI again.
+            self.assertEqual(result["label"], "AI", result)
+            self.assertIn("second-model-ai", result["signals"])
 
 
 class TestDetectorHeuristic(unittest.TestCase):

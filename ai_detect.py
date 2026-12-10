@@ -356,6 +356,19 @@ def _second_opinion(primary: dict, image_path: Path) -> dict | None:
     marks verdicts the primary alone would have missed, so the
     detail output can say why the photo is AI. Returns None when
     the second model cannot load — then the primary result stands.
+
+    V4.1 EXIF tiebreaker: the models can strongly disagree in
+    either direction. The red-shirt selfie showed Organika
+    false-positiving a real photo (primary 0.003, second 0.93)
+    while cafe-man is the mirror image (primary 0.02, second
+    0.997). The only evidence separating them is camera EXIF:
+    the real selfie has it, the AI portrait has none. So when
+    the primary confidently says REAL and the second says AI
+    but the photo carries camera EXIF, trust the primary and
+    say so via the "exif-tiebreak" signal. Without camera EXIF
+    the max-rule stands (cafe-man stays AI). One direction
+    only: a primary AI call is never overruled, and an
+    uncertain primary is never overruled either.
     """
     second = _load_second_model()
     if second is None:
@@ -365,6 +378,21 @@ def _second_opinion(primary: dict, image_path: Path) -> dict | None:
                                    _SECOND_MODEL_SOURCE or SECOND_MODEL_ID)
     except Exception:  # noqa: BLE001 - second opinion is best-effort
         return None
+    if (primary["label"] == LABEL_REAL
+            and other["label"] == LABEL_AI
+            and "has-camera-exif" in primary["signals"]):
+        signals = list(primary["signals"])
+        signals.append("exif-tiebreak")
+        return {
+            "label": primary["label"],
+            "confidence": primary["confidence"],
+            "method": primary["method"],
+            "model": primary["model"],
+            "signals": signals,
+            "p_ai": primary["p_ai"],
+            "second_model": other["model"],
+            "second_p_ai": other["p_ai"],
+        }
     p_ai = round(max(primary["p_ai"], other["p_ai"]), 4)
     if p_ai >= AI_CALL_THRESHOLD:
         label, confidence = LABEL_AI, p_ai

@@ -204,7 +204,10 @@ the repo folder, then the repo's `demo-public.pem`.
   second-opinion ensemble: `Organika/sdxl-detector` always runs and
   the reported `p_ai` is the max of the two, so the photorealistic
   AI cafe-man portrait the primary model missed (0.02) is now caught
-  (Organika 0.9971). The old V2.5 face veto is gone.
+  (Organika 0.9971). The old V2.5 face veto is gone. V4.1 adds an
+  EXIF tiebreaker: when the two models strongly disagree and the
+  photo carries camera EXIF, the primary call wins instead (a real
+  narzo selfie the max-rule had flagged AI is REAL again).
 - **Device check (V2.3)** — QR device vs EXIF camera, surfaced as a
   named reason when they differ.
 - **Automatic photo analysis** — lighting (BRIGHT/DIM/DARK), weather,
@@ -341,8 +344,15 @@ it is one signal among several, not a verdict on its own.
   two, so the cafe-man photo is now caught (Organika 0.9971) and the
   guitar AI photo stays caught (primary 0.9928), while the real
   Jimbaran silhouette stays UNCERTAIN (0.7258) and the real Bogor and
-  harvest photos stay REAL. The ensemble was measured on 5 fixtures
-  only — do not treat it as detection solved. Detection only says the
+  harvest photos stay REAL. V4.1 adds an EXIF tiebreaker: the
+  max-rule false-positived a real narzo selfie (primary 0.003 REAL,
+  Organika 0.93 AI), so when the models strongly disagree and the
+  photo carries camera EXIF, the primary call wins (signalled as
+  `exif-tiebreak`); without camera EXIF the max-rule stands, so
+  cafe-man stays caught. EXIF can be faked, so this reduces that
+  class of false positive — it does not eliminate it. The ensemble
+  was measured on 5 fixtures only — do not treat it as detection
+  solved. Detection only says the
   image does not look like the AI images the model was trained on; it
   cannot prove a photo is real. The integrity axis (signature +
   hashes) is what proves the file is the signed one.
