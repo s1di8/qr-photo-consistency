@@ -25,6 +25,15 @@ the photo/signature would make a scammer traceable on-chain.)
 
 > **Note:** This project is still in the testing phase — features, formats, and verdicts may change as development continues.
 
+## Live demo
+
+Try it in your browser (no install needed):
+
+- Demo: https://hormanehdeui--qr-photo-consistency-flask-app.us-east.modal.run/
+- PWA (installable on Android): https://hormanehdeui--qr-photo-consistency-flask-app.us-east.modal.run/pwa
+
+Free hosting (Modal Starter, no card on file). The first request can take ~30 s while the AI models load; later requests are fast. See [DEPLOY.md](DEPLOY.md) for deploy notes and test results.
+
 ## Quick start — just two commands
 
 ```bash
