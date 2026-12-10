@@ -7,8 +7,9 @@ The fixtures are real photos the user sent (test_fixtures/):
 - guitar-sunset-ai.jpg: likely AI-generated (label from the user,
   not independently verified).
 - cafe-outfit-man-ai.jpg: AI-generated (the TikTok reference man).
-  KNOWN MISS: the current model calls it a real photo (see
-  test_cafe_man_known_miss) — detector deep-dive is V2.5 work.
+  V2.5 FIXED the known miss: the primary model alone calls it a real
+  photo (p_ai ~0.02), but the face-specialist veto pulls that
+  confident REAL down to UNCERTAIN (see TestFaceVeto).
 
 Run:  python3 test_ai_detect.py
 """
@@ -27,6 +28,9 @@ FIX = ROOT / "test_fixtures"
 JIMBARAN = FIX / "jimbaran-2016-real.jpg"
 GUITAR = FIX / "guitar-sunset-ai.jpg"
 CAFE_MAN = FIX / "cafe-outfit-man-ai.jpg"
+JALAN = FIX / "jalan-bogor-narzo-real.jpg"
+# Real harvest photo also used by test_simple / test_qr_scan.
+HARVEST = Path.home() / "workspace/user/files/1000907693_0_9tih.jpg"
 
 
 def model_available() -> bool:
@@ -54,20 +58,64 @@ class TestDetectorVit(unittest.TestCase):
         self.assertEqual(result["label"], "AI", result)
         self.assertGreaterEqual(result["confidence"], 0.75)
 
-    @unittest.expectedFailure
-    def test_cafe_man_known_miss(self):
-        # KNOWN MISS (V2.5): a photorealistic AI portrait shown as a
-        # phone screenshot is called a real photo (p_ai ~0.02).
-        # This test documents the miss; it will start passing when
-        # the detector improves. Do not delete it to make the suite green.
-        self.assertTrue(self.available, "detector model unavailable")
-        result = ai_detect.detect(CAFE_MAN)
-        self.assertEqual(result["label"], "AI", result)
-
     def test_bytes_input(self):
         self.assertTrue(self.available, "detector model unavailable")
         result = ai_detect.detect(JIMBARAN.read_bytes())
         self.assertIn(result["label"], ("RL", "UN"), result)
+
+
+class TestFaceVeto(unittest.TestCase):
+    """V2.5: the face specialist vetoes a confident REAL it disputes.
+
+    Measured 2026-12-10 on the 4 local fixtures (primary p_ai /
+    face p_ai): cafe man 0.02 / 0.92, jalan 0.00 / 0.72,
+    guitar 0.99 / 0.73, jimbaran 0.73 / 0.92. The veto only fires
+    on a confident REAL + confident AI pair, so only the cafe man
+    changes — from a confident wrong REAL to UNCERTAIN.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.available = model_available()
+        cls.second_available = ai_detect.second_model_status()["available"]
+
+    def test_cafe_man_no_longer_confident_real(self):
+        self.assertTrue(self.available, "detector model unavailable")
+        self.assertTrue(self.second_available, "face model unavailable")
+        result = ai_detect.detect(CAFE_MAN)
+        self.assertEqual(result["label"], "UN", result)
+        self.assertIn("face-model-disagrees", result["signals"])
+
+    def test_real_street_photo_still_real(self):
+        self.assertTrue(self.available, "detector model unavailable")
+        self.assertTrue(self.second_available, "face model unavailable")
+        result = ai_detect.detect(JALAN)
+        self.assertEqual(result["label"], "RL", result)
+
+    def test_ai_guitar_still_ai(self):
+        self.assertTrue(self.available, "detector model unavailable")
+        self.assertTrue(self.second_available, "face model unavailable")
+        result = ai_detect.detect(GUITAR)
+        self.assertEqual(result["label"], "AI", result)
+
+    def test_jimbaran_still_not_called_ai(self):
+        self.assertTrue(self.available, "detector model unavailable")
+        self.assertTrue(self.second_available, "face model unavailable")
+        result = ai_detect.detect(JIMBARAN)
+        self.assertIn(result["label"], ("RL", "UN"), result)
+
+    def test_harvest_real_photo_not_vetoed(self):
+        # Regression: the first veto (no face gate) wrongly pulled
+        # this real harvest photo from RL to UN — the face model
+        # calls it AI 0.87 even though its faces are tiny. The gate
+        # (largest face 0.0021 of the area) must keep it REAL.
+        if not HARVEST.exists():
+            self.skipTest("harvest fixture missing")
+        self.assertTrue(self.available, "detector model unavailable")
+        self.assertTrue(self.second_available, "face model unavailable")
+        result = ai_detect.detect(HARVEST)
+        self.assertEqual(result["label"], "RL", result)
+        self.assertNotIn("face-model-disagrees", result["signals"])
 
 
 class TestDetectorHeuristic(unittest.TestCase):

@@ -42,6 +42,23 @@ class TestQrScan(unittest.TestCase):
         from qr_scan import decode_qr_image
         self.assertIsNone(decode_qr_image(HARVEST))
 
+    def test_decode_cafe_qr_after_jpeg_recompression(self):
+        # V2.5 regression: the Dec-8 cafe-man QR was reported
+        # unscannable, but a freshly generated one (690x690, same as
+        # Jimbaran's) decodes fine — including after JPEG
+        # recompression at quality 40. Keep this pinned so a future
+        # QR-format change cannot silently break cafe-man QRs again.
+        from PIL import Image
+
+        from qr_scan import decode_qr_image
+        qr_png = ROOT / "test_fixtures" / "cafe-outfit-man-ai.qr.png"
+        txt = (ROOT / "test_fixtures"
+               / "cafe-outfit-man-ai.qr.txt").read_text().strip()
+        self.assertEqual(decode_qr_image(qr_png), txt)
+        recompressed = self.tmp / "cafe-qr-q40.jpg"
+        Image.open(qr_png).convert("RGB").save(recompressed, quality=40)
+        self.assertEqual(decode_qr_image(recompressed), txt)
+
     def test_verify_image_qr_image_asli(self):
         r = run("verify_image.py", "--image", str(HARVEST),
                 "--qr-image", str(ROOT / "qr-harvest.png"))

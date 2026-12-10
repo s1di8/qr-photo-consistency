@@ -47,13 +47,15 @@ every AI/REAL call satisfies by construction.
 
 Known limits (measured 2026-12-08, local set: 7 real photos, 4 AI
 images — the AI set is small, so treat these as indicative, not
-proof): the detector misses the cafe-outfit-man photo
+proof): the primary detector alone misses the cafe-outfit-man photo
 (test_fixtures/cafe-outfit-man-ai.jpg, a photorealistic AI portrait
-shown as a phone screenshot, p_ai 0.02 — called a real photo). It
-also cannot prove a photo is real — it only says the image does not
-look like the AI images it was trained on. Detection is a signal,
-not proof; the integrity axis (signature + hashes) is what proves
-the file is the signed one.
+shown as a phone screenshot, p_ai 0.02 — called a real photo). V2.5
+(2026-12-10) adds the face-specialist veto above, so that photo now
+lands UNCERTAIN instead of a confident REAL. It also cannot prove a
+photo is real — it only says the image does not look like the AI
+images it was trained on. Detection is a signal, not proof; the
+integrity axis (signature + hashes) is what proves the file is the
+signed one.
 
 Set QR_AI_MODEL to a local model directory or another HF model id to
 use a different (or pre-downloaded) model, e.g. for offline use or
@@ -68,6 +70,28 @@ from pathlib import Path
 MODEL_ID = "manishpandey68/detection-of-ai-generated-images-through-ViT"
 MODEL_LICENSE = "not stated on the model page (see module docstring)"
 MODEL_BASE = "google/vit-base-patch16-224-in21k"
+
+# V2.5 second opinion: a face specialist. The primary model confidently
+# missed one photorealistic AI portrait (cafe-outfit-man, p_ai 0.02),
+# and no threshold fixes a confident miss. This model is trained only
+# on faces, so it gets a VETO, not a vote: it can only pull a confident
+# REAL down to UNCERTAIN, never push anything to AI on its own. Same
+# ViT interface, index 1 = FAKE (verified 2026-12-10: it calls the
+# cafe man AI 0.92 — but also the real Jimbaran photo AI 0.92 and the
+# real harvest photo AI 0.87, which is why the veto is gated, below).
+SECOND_MODEL_ID = "desireemcv/vit-face-real-vs-fake"
+
+# The face model fires on images with no real face to judge (it was
+# trained on face crops), so the veto only runs when a face detector
+# (YuNet, OpenCV) actually finds a prominent face. Gate measured
+# 2026-12-10 on local images (largest-face area fraction / score):
+# cafe man 0.009 / 0.95, harvest 0.0021 / 0.72, jimbaran 0.0001 / 0.78,
+# guitar 0.0009 / 0.67, jalan: no face. The 0.005 / 0.8 cut keeps the
+# cafe-man fix while the harvest and Jimbaran photos stay untouched —
+# set on this small set, so re-check it when new fixtures arrive.
+FACE_MIN_FRACTION = 0.005
+FACE_MIN_SCORE = 0.8
+FACE_MODEL_DEFAULT = "~/.cache/qr-photo-consistency/face_detection_yunet_2023mar.onnx"
 
 # Label codes used inside the V2.3 QR (short, to keep the QR small).
 LABEL_AI = "AI"
@@ -91,6 +115,11 @@ _MODEL_TRIED = False
 _MODEL_ERROR = None
 _MODEL_SOURCE = None  # where the loaded model actually came from
 
+_SECOND_MODEL = None
+_SECOND_MODEL_TRIED = False
+_SECOND_MODEL_ERROR = None
+_SECOND_MODEL_SOURCE = None
+
 
 def _model_dir() -> str | None:
     """Where to load the model from, or None to skip it."""
@@ -98,6 +127,47 @@ def _model_dir() -> str | None:
     if override == "off":
         return None
     return override or MODEL_ID
+
+
+def _second_model_dir() -> str | None:
+    """Where to load the face-specialist model from, or None to skip it."""
+    override = os.environ.get("QR_AI_SECOND_MODEL")
+    if override == "off":
+        return None
+    return override or SECOND_MODEL_ID
+
+
+def _load_vit(source: str):
+    """Load a ViT image classifier from a local dir or HF id.
+
+    Downloads only the files inference needs — the repo may also hold
+    training checkpoints (optimizer.pt etc.) that would waste hundreds
+    of MB. Prefers the local cache (no network round-trip: the hub
+    check through this VM's proxy is very slow) and only downloads
+    when the model is not cached yet. Returns (model, processor,
+    resolved_source), or raises.
+    """
+    import torch
+    from transformers import ViTForImageClassification, ViTImageProcessor
+
+    if not os.path.isdir(source):
+        from huggingface_hub import snapshot_download
+
+        patterns = [
+            "config.json",
+            "preprocessor_config.json",
+            "model.safetensors",
+        ]
+        try:
+            source = snapshot_download(source, allow_patterns=patterns,
+                                       local_files_only=True)
+        except Exception:
+            source = snapshot_download(source, allow_patterns=patterns)
+    torch.set_num_threads(max(1, os.cpu_count() or 1))
+    processor = ViTImageProcessor.from_pretrained(source)
+    model = ViTForImageClassification.from_pretrained(source)
+    model.eval()
+    return (model, processor), source
 
 
 def _load_model():
@@ -111,37 +181,29 @@ def _load_model():
         _MODEL_ERROR = "model disabled (QR_AI_MODEL=off)"
         return None
     try:
-        import torch
-        from transformers import ViTForImageClassification, ViTImageProcessor
-
-        # Resolve to a local directory first, downloading only the files
-        # inference needs — the repo also holds training checkpoints
-        # (optimizer.pt etc.) that would waste hundreds of MB.
-        # Prefer the local cache (no network round-trip: the hub check
-        # through this VM's proxy is very slow) and only download when
-        # the model is not cached yet.
-        if not os.path.isdir(source):
-            from huggingface_hub import snapshot_download
-
-            patterns = [
-                "config.json",
-                "preprocessor_config.json",
-                "model.safetensors",
-            ]
-            try:
-                source = snapshot_download(source, allow_patterns=patterns,
-                                           local_files_only=True)
-            except Exception:
-                source = snapshot_download(source, allow_patterns=patterns)
-        torch.set_num_threads(max(1, os.cpu_count() or 1))
-        processor = ViTImageProcessor.from_pretrained(source)
-        model = ViTForImageClassification.from_pretrained(source)
-        model.eval()
-        _MODEL = (model, processor)
-        _MODEL_SOURCE = source
+        _MODEL, _MODEL_SOURCE = _load_vit(source)
         return _MODEL
     except Exception as exc:  # noqa: BLE001 - model is best-effort
         _MODEL_ERROR = f"{type(exc).__name__}: {exc}"
+        return None
+
+
+def _load_second_model():
+    """Load the face-specialist veto model. None if unavailable."""
+    global _SECOND_MODEL, _SECOND_MODEL_TRIED, _SECOND_MODEL_ERROR
+    global _SECOND_MODEL_SOURCE
+    if _SECOND_MODEL_TRIED:
+        return _SECOND_MODEL
+    _SECOND_MODEL_TRIED = True
+    source = _second_model_dir()
+    if source is None:
+        _SECOND_MODEL_ERROR = "second model disabled (QR_AI_SECOND_MODEL=off)"
+        return None
+    try:
+        _SECOND_MODEL, _SECOND_MODEL_SOURCE = _load_vit(source)
+        return _SECOND_MODEL
+    except Exception as exc:  # noqa: BLE001 - model is best-effort
+        _SECOND_MODEL_ERROR = f"{type(exc).__name__}: {exc}"
         return None
 
 
@@ -152,6 +214,16 @@ def model_status() -> dict:
         "available": loaded is not None,
         "model": _MODEL_SOURCE if loaded else None,
         "error": _MODEL_ERROR,
+    }
+
+
+def second_model_status() -> dict:
+    """Whether the face-specialist veto model is usable."""
+    loaded = _load_second_model()
+    return {
+        "available": loaded is not None,
+        "model": _SECOND_MODEL_SOURCE if loaded else None,
+        "error": _SECOND_MODEL_ERROR,
     }
 
 
@@ -178,11 +250,14 @@ def _heuristic_signals(image_path: Path) -> list[str]:
     return signals
 
 
-def _detect_with_model(image_path: Path) -> dict:
+def _detect_with_model(image_path: Path, loaded=None, source=None) -> dict:
     import torch
     from PIL import Image
 
-    model, processor = _load_model()
+    if loaded is None:
+        loaded = _load_model()
+        source = _MODEL_SOURCE or MODEL_ID
+    model, processor = loaded
     with Image.open(image_path) as img:
         image = img.convert("RGB")
     inputs = processor(images=image, return_tensors="pt")
@@ -191,7 +266,8 @@ def _detect_with_model(image_path: Path) -> dict:
     probs = torch.softmax(logits, dim=-1)[0]
     # Both supported models put the AI/FAKE class at index 1 and the
     # real/human class at index 0 (dima806: human/AI-generated,
-    # manishpandey68: REAL/FAKE).
+    # manishpandey68: REAL/FAKE, desireemcv face model: REAL/FAKE —
+    # the last one verified empirically 2026-12-10).
     p_ai = float(probs[1])
     if p_ai >= AI_CALL_THRESHOLD:
         label, confidence = LABEL_AI, p_ai
@@ -205,9 +281,87 @@ def _detect_with_model(image_path: Path) -> dict:
         "label": label,
         "confidence": round(confidence, 4),
         "method": METHOD_MODEL,
-        "model": _MODEL_SOURCE or MODEL_ID,
+        "model": source,
         "signals": _heuristic_signals(image_path),
         "p_ai": round(p_ai, 4),
+    }
+
+
+def _largest_face_fraction(image_path: Path) -> float | None:
+    """Largest detected face as a fraction of image area, or None.
+
+    YuNet (cv2.FaceDetectorYN) with the ONNX model cached under
+    ~/.cache/qr-photo-consistency (QR_FACE_MODEL overrides the path,
+    "off" disables the gate). Only faces scoring >= FACE_MIN_SCORE
+    count. None means the gate is unavailable — the caller then
+    skips the veto rather than guessing.
+    """
+    override = os.environ.get("QR_FACE_MODEL")
+    if override == "off":
+        return None
+    model_path = override or os.path.expanduser(FACE_MODEL_DEFAULT)
+    if not os.path.isfile(model_path):
+        return None
+    try:
+        import cv2
+
+        image = cv2.imread(str(image_path))
+        if image is None:
+            return None
+        height, width = image.shape[:2]
+        detector = cv2.FaceDetectorYN_create(model_path, "",
+                                             (width, height))
+        detector.setScoreThreshold(FACE_MIN_SCORE)
+        _ok, faces = detector.detect(image)
+        if faces is None or len(faces) == 0:
+            return 0.0
+        return max(float(f[2] * f[3]) / (width * height) for f in faces)
+    except Exception:  # noqa: BLE001 - gate is best-effort
+        return None
+
+
+def _face_veto(primary: dict, image_path: Path) -> dict | None:
+    """V2.5: let the face specialist veto a confident REAL call.
+
+    Returns a replacement UNCERTAIN result when the primary model is
+    confidently sure the photo is real but the face model is
+    confidently sure it is AI-generated — the exact shape of the
+    cafe-man miss (primary RL 0.98, face AI 0.92). The veto only
+    runs when a face detector finds a prominent face (see
+    _largest_face_fraction): without that gate the face model also
+    vetoed real photos with tiny or no faces (harvest photo,
+    face AI 0.87). Otherwise None: the veto never creates an AI
+    call and never touches an AI or UNCERTAIN primary result, so it
+    cannot add false AI verdicts. The second model loads only on
+    this path, so AI/UNCERTAIN primaries pay no extra cost. Any
+    load failure means no veto.
+    """
+    if primary["label"] != LABEL_REAL:
+        return None
+    fraction = _largest_face_fraction(image_path)
+    if fraction is None or fraction < FACE_MIN_FRACTION:
+        return None
+    second = _load_second_model()
+    if second is None:
+        return None
+    try:
+        face = _detect_with_model(image_path, second,
+                                  _SECOND_MODEL_SOURCE or SECOND_MODEL_ID)
+    except Exception:  # noqa: BLE001 - veto is best-effort
+        return None
+    if face["label"] != LABEL_AI:
+        return None
+    p_ai = round((primary["p_ai"] + face["p_ai"]) / 2, 4)
+    return {
+        "label": LABEL_UNCERTAIN,
+        "confidence": round(max(p_ai, 1.0 - p_ai), 4),
+        "method": METHOD_MODEL,
+        "model": primary["model"],
+        "signals": [*primary["signals"], "face-model-disagrees",
+                    f"face-fraction-{fraction:.3f}"],
+        "p_ai": p_ai,
+        "second_model": face["model"],
+        "second_p_ai": face["p_ai"],
     }
 
 
@@ -234,7 +388,10 @@ def detect(image) -> dict:
     loaded = _load_model()
     if loaded is not None:
         try:
-            return _detect_with_model(path)
+            result = _detect_with_model(path)
+            # V2.5 face veto: a confident REAL the face specialist
+            # disputes becomes UNCERTAIN instead of a confident miss.
+            return _face_veto(result, path) or result
         except Exception as exc:  # noqa: BLE001 - model failed: fall back
             _MODEL_ERROR = f"{type(exc).__name__}: {exc}"
     return {

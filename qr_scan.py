@@ -25,20 +25,37 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 
 def decode_qr_image(path: str | Path) -> str | None:
-    """Read QR content from a QR image file. None if there is no QR."""
+    """Read QR content from a QR image file. None if there is no QR.
+
+    V2.5: retry with preprocessing variants. A QR that was
+    screenshotted, recompressed or photographed can defeat a single
+    decode attempt even when a freshly generated QR reads fine, so
+    each variant gets a try before giving up: the image as-is,
+    upscaled 2x, grayscale + Otsu binarised, inverted, and inverted
+    + binarised. Purely additive — the QR format is unchanged.
+    """
     import cv2
 
     image = cv2.imread(str(path))
     if image is None:
         return None
     detector = cv2.QRCodeDetector()
-    data, _points, _straight = detector.detectAndDecode(image)
-    if data:
-        return data
-    # Try once more with the image upscaled (small / blurry QR)
-    upscaled = cv2.resize(image, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
-    data, _points, _straight = detector.detectAndDecode(upscaled)
-    return data or None
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    _t, binary = cv2.threshold(gray, 0, 255,
+                               cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    variants = [
+        image,
+        cv2.resize(image, None, fx=2, fy=2,
+                   interpolation=cv2.INTER_CUBIC),
+        binary,
+        cv2.bitwise_not(gray),
+        cv2.bitwise_not(binary),
+    ]
+    for variant in variants:
+        data, _points, _straight = detector.detectAndDecode(variant)
+        if data:
+            return data
+    return None
 
 
 def decode_qr_url(url: str) -> str | None:
