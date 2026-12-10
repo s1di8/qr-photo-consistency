@@ -8,6 +8,8 @@ import unittest
 from pathlib import Path
 
 from equipment import (
+    UNKNOWN_DEVICE,
+    device_code_from_exif,
     find_device_by_exif,
     get_device,
     list_devices,
@@ -24,7 +26,7 @@ class TestEquipment(unittest.TestCase):
         self.assertEqual(get_device("RMX750")["model"], "Realme X7 5G (RMX750)")
 
     def test_devices_json_loaded(self):
-        # 52 devices from devices.json (2021-2026 expansion), on top of
+        # 53 devices from devices.json (2021-2026 expansion), on top of
         # the 10 built-in ones
         devices = load_devices()
         self.assertIn("GP8P", devices)
@@ -32,7 +34,8 @@ class TestEquipment(unittest.TestCase):
         self.assertIn("EOSR5", devices)
         self.assertIn("A7IV", devices)
         self.assertIn("SM-S918", devices)
-        self.assertEqual(len(devices), 62)
+        self.assertIn("SM-A307GN", devices)
+        self.assertEqual(len(devices), 63)
         # The validator sees those new devices too
         self.assertIn("GP8P", DEVICE_MAP)
 
@@ -70,6 +73,38 @@ class TestEquipment(unittest.TestCase):
             self.assertNotIn("RTX", proc)
             self.assertNotIn("Radeon", proc)
             self.assertNotIn("GPU", proc)
+
+    def test_samsung_a30s_registered(self):
+        # The friend's phone (live-tested 2026-12-10): its photo was
+        # flagged UNCERTAIN only because the model was not in the
+        # registry and signing fell back to a hardcoded RMX750.
+        self.assertEqual(find_device_by_exif("samsung SM-A307GN"), "SM-A307GN")
+        self.assertEqual(find_device_by_exif("SM-A307GN"), "SM-A307GN")
+        self.assertEqual(find_device_by_exif("Galaxy A30s"), "SM-A307GN")
+        self.assertEqual(get_device("SM-A307GN")["model"], "Samsung Galaxy A30s")
+        self.assertIn("SM-A307GN", DEVICE_MAP)
+
+    def test_device_code_from_exif(self):
+        # A model number (letters + digits) is used as-is.
+        self.assertEqual(device_code_from_exif("samsung SM-A307GN"), "SM-A307GN")
+        self.assertEqual(device_code_from_exif("Realme RMX3571"), "RMX3571")
+        self.assertEqual(device_code_from_exif("Canon EOS R5"), "R5")
+        # No model-number token: the digit token with its neighbours.
+        self.assertEqual(device_code_from_exif("Xiaomi Redmi Note 99 Pro"),
+                         "NOTE-99-PRO")
+        # Nothing usable -> None (the signer then records UNKNOWN).
+        self.assertIsNone(device_code_from_exif(None))
+        self.assertIsNone(device_code_from_exif(""))
+        self.assertIsNone(device_code_from_exif("!!!"))
+        # Codes are upper-case, alphanumerics/dash only, max 12 chars.
+        code = device_code_from_exif("Some Very Long Camera Model Name 12345")
+        self.assertIsNotNone(code)
+        self.assertEqual(code, code.upper())
+        self.assertLessEqual(len(code), 12)
+        self.assertTrue(all(c.isalnum() or c == "-" for c in code))
+
+    def test_unknown_device_constant(self):
+        self.assertEqual(UNKNOWN_DEVICE, "UNKNOWN")
 
     def test_register_and_remove_in_temp_file(self):
         tmp = Path(tempfile.mkdtemp()) / "devices.json"

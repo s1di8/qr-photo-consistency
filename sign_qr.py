@@ -54,6 +54,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
+from equipment import UNKNOWN_DEVICE, device_code_from_exif
 from image_hash import phash_file, sha256_file
 from make_qr import dominant_hexes
 from photo_analysis import auto_context
@@ -113,7 +114,13 @@ def build_signed_qr(image_path, key, overrides: dict | None = None,
         "road": overrides.get("road"),
     })
     analysis = ctx["analysis"]
-    device = ctx["device_code"] or "RMX750"
+    # Device: registry code first; an unknown EXIF model is recorded
+    # from the EXIF itself; no EXIF at all is honestly UNKNOWN. The
+    # QR must never claim a phone the photo did not come from — an
+    # earlier hardcoded "RMX750" default made every unknown device
+    # look like the author's own phone and broke verification.
+    exif_model = (analysis.get("exif") or {}).get("camera_model")
+    device = ctx["device_code"] or device_code_from_exif(exif_model) or UNKNOWN_DEVICE
     weather = ctx["weather"] or "CLR"
     road_flag = ctx["road"]
 

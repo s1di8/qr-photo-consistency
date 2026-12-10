@@ -386,8 +386,11 @@ def verify(image_path, qr_string: str, public_key_path, overrides: dict | None =
         photo_path=image_path if check_device else None,
     )
     out["v1_result"] = result
-    # Device: matched, mismatched, or not checked (no camera EXIF).
+    # Device: matched, mismatched, or not checked (no camera EXIF —
+    # or the QR honestly says UNKNOWN, which is also "not checked").
     if not check_device:
+        out["device_match"] = None
+    elif out["device_qr"] == "UNKNOWN":
         out["device_match"] = None
     elif result["detail"].get("device") == "null":
         out["device_match"] = False

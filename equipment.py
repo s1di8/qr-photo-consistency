@@ -27,6 +27,13 @@ from pathlib import Path
 VALID_TYPES = {"MOBILE", "PC", "CAMERA"}
 MAX_CODE_LEN = 12
 
+# Recorded in the QR when the photo's camera is unknown: the signer
+# honestly does not know the device. It must never be a real phone
+# model — an earlier default of "RMX750" (the author's own phone)
+# made every unknown device look like his, and verification then
+# flagged real photos from other phones as device mismatches.
+UNKNOWN_DEVICE = "UNKNOWN"
+
 
 def _default_path() -> Path:
     return Path(__file__).with_name("devices.json")
@@ -70,6 +77,45 @@ def find_device_by_exif(camera_model: str | None, path: str | Path | None = None
         if any(kw in cam for kw in spec.get("exif_keywords", ())):
             return code
     return None
+
+
+def device_code_from_exif(camera_model: str | None) -> str | None:
+    """Derive a device code from a raw EXIF camera model string.
+
+    Used when the model is not in the registry: the QR records what
+    the camera actually said instead of inventing a device. The
+    registry lookup (find_device_by_exif) always runs first and wins
+    — this is only the fallback for unknown models, and verify()
+    accepts the derived code when it matches the photo's EXIF again.
+
+    Rules, in order:
+    1. A token carrying both a letter and a digit is a model number
+       (SM-A307GN, RMX3571, R5) — use it as-is.
+    2. Otherwise the first token carrying a digit, with its immediate
+       neighbours ("Xiaomi Redmi Note 99 Pro" -> "NOTE-99-PRO").
+    3. Otherwise all tokens joined with dashes.
+    The result is upper-case, letters/digits/dash only, at most
+    MAX_CODE_LEN characters. Returns None when nothing usable remains.
+    """
+    import re
+
+    tokens = [t.strip("-") for t in re.split(r"[^A-Za-z0-9-]+", str(camera_model or "").upper())]
+    tokens = [t for t in tokens if t]
+    if not tokens:
+        return None
+    alnum_digit = [t for t in tokens if any(c.isalpha() for c in t) and any(c.isdigit() for c in t)]
+    if alnum_digit:
+        code = max(alnum_digit, key=len)
+    else:
+        digit_idx = next((i for i, t in enumerate(tokens) if any(c.isdigit() for c in t)), None)
+        if digit_idx is not None:
+            start = max(0, digit_idx - 1)
+            end = min(len(tokens), digit_idx + 2)
+            code = "-".join(tokens[start:end])
+        else:
+            code = "-".join(tokens)
+    code = re.sub(r"[^A-Z0-9-]", "", code)[:MAX_CODE_LEN].strip("-")
+    return code or None
 
 
 def _validate(code: str, device_type: str) -> str:

@@ -65,6 +65,16 @@
       "galaxy a35"
     ]
   },
+  "SM-A307GN": {
+    "type": "MOBILE",
+    "model": "Samsung Galaxy A30s",
+    "processor": "Exynos 7904",
+    "exif_keywords": [
+      "sm-a307gn",
+      "samsung sm-a307gn",
+      "galaxy a30s"
+    ]
+  },
   "SM-A346": {
     "type": "MOBILE",
     "model": "Samsung Galaxy A34 5G",

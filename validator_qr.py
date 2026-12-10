@@ -362,8 +362,36 @@ def check_qr_photo(
                 device = NULL
                 device_info = f"EXIF mismatch (photo: {cam_model or 'No EXIF'})"
     else:
-        device = NULL
-        device_info = "Device not found"
+        # Not in the registry. Three honest cases, none of them a
+        # mismatch by itself:
+        # - "UNKNOWN" (equipment.UNKNOWN_DEVICE): the signer recorded
+        #   that the device is unknown — the check is skipped.
+        # - No EXIF to compare against: same as a known device, the
+        #   check is skipped, not failed.
+        # - A code derived from the EXIF itself at signing time:
+        #   accept it when the same derivation from this photo's
+        #   EXIF agrees; anything else is still "not found".
+        if device_code == "UNKNOWN":
+            device = device_code
+            device_info = "Device unknown — check skipped"
+        elif photo_exif is None:
+            device = device_code
+            device_info = "Device not in registry — check skipped (no EXIF)"
+        else:
+            cam_model = photo_exif.get("camera_model")
+            derived = None
+            try:
+                from equipment import device_code_from_exif
+
+                derived = device_code_from_exif(cam_model)
+            except Exception:  # noqa: BLE001 - fall back to "not found"
+                derived = None
+            if cam_model and derived == device_code:
+                device = device_code
+                device_info = {"type": "MOBILE", "model": cam_model, "processor": ""}
+            else:
+                device = NULL
+                device_info = "Device not found"
 
     # 2. Dominant colors: match each HEX against remaining photo color quota
     #    so a single mismatch does not null out valid slots

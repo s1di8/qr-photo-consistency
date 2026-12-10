@@ -66,8 +66,12 @@ def format_photo_time(date_str: str | None, time_str: str | None) -> str:
 
 
 def device_display_name(code: str | None) -> str | None:
-    """Registry model name for a device code (the code itself as fallback)."""
-    if not code:
+    """Registry model name for a device code (the code itself as fallback).
+
+    UNKNOWN means the signer did not know the device — display
+    nothing instead of stamping the word "UNKNOWN" on a photo.
+    """
+    if not code or str(code).upper() == "UNKNOWN":
         return None
     try:
         from equipment import get_device

@@ -122,7 +122,11 @@ on the presented image and is compared with the recorded label:
   UNCERTAIN and the reason names the mismatch plainly. The check only
   runs when the photo's EXIF actually names a camera — screenshots and
   chat photos strip the camera tag, and that is "no device to compare",
-  not a mismatch (a warning is shown instead).
+  not a mismatch (a warning is shown instead). A camera the registry
+  does not know is recorded from the EXIF itself (sanitized into a
+  code, e.g. SM-A307GN) or as `UNKNOWN` when there is no camera at
+  all — the QR never claims a phone the photo did not come from, and
+  `UNKNOWN` is "not checked", never a mismatch.
 
 **V2.5 — face-veto + QR decode hardening (superseded in V4).** The primary detector still
 misses some photorealistic AI portraits: it called the cafe-outfit man
@@ -170,7 +174,7 @@ Example: `RMX750|#947421|#AADEE0|#423B15|R0|CLR|07122026|1030`
 
 | Field | Meaning |
 |---|---|
-| `device` | Device code, must exist in the device registry |
+| `device` | Device code — registry code when known, else the EXIF model sanitized into a code, else `UNKNOWN` |
 | `hex_1..hex_3` | Dominant photo colors, `#RRGGBB` |
 | `R1` / `R0` | Road visible / no road visible |
 | `weather` | Weather code (see below) |
@@ -206,8 +210,11 @@ the repo folder, then the repo's `demo-public.pem`.
   AI cafe-man portrait the primary model missed (0.02) is now caught
   (Organika 0.9971). The old V2.5 face veto is gone. V4.1 adds an
   EXIF tiebreaker: when the two models strongly disagree and the
-  photo carries camera EXIF, the primary call wins instead (a real
-  narzo selfie the max-rule had flagged AI is REAL again).
+  photo carries camera EXIF, the primary verdict wins instead (a
+  real narzo selfie the max-rule had flagged AI is REAL again).
+  V4.2 widens it: the primary only needs to lean real
+  (p_ai < 0.5), so a selfie whose primary call is UNCERTAIN
+  comes back UNCERTAIN instead of AI — never upgraded to REAL.
 - **Device check (V2.3)** — QR device vs EXIF camera, surfaced as a
   named reason when they differ.
 - **Automatic photo analysis** — lighting (BRIGHT/DIM/DARK), weather,
@@ -225,19 +232,21 @@ the repo folder, then the repo's `demo-public.pem`.
   `check.py`).
 - **Web demo** — `demo/app.py`, upload a photo, get a QR and a verdict
   in ~10 seconds.
-- **Device registry** — 62 devices (10 built in + 52 in `devices.json`):
+- **Device registry** — 63 devices (10 built in + 53 in `devices.json`):
   popular Indonesian-market phones 2021–2026 (Samsung, Xiaomi/Redmi/Poco,
   Oppo, Vivo, Realme incl. narzo 50 5G, Infinix, iPhone, Pixel, Tecno),
   cameras, and PC CPUs — a PC is identified by CPU only, not GPU.
   Add a new one without touching validator code:
   `python3 register_device.py --code GP8P --model "Google Pixel 8 Pro" ...`
-  EXIF camera models are matched to the registry automatically.
+  EXIF camera models are matched to the registry automatically. A model
+  the registry does not know is recorded from the EXIF itself instead
+  of defaulting to any phone (see the device check above).
 - **Key registry (draft)** — `key_registry.py` + `keys.json`: trusted keys
   with key ID, owner, expiry, and revocation. Verification with
   `--registry keys.json` rejects expired/revoked keys (FAKE) and warns on
   unknown keys; with no registry, verification behaves exactly as before.
   Full design in `SIGNED_V2.md`.
-- **108 tests, all passing** — V1, photo analysis, equipment, QR scan,
+- **123 tests, all passing** — V1, photo analysis, equipment, QR scan,
   AI detection, V2.3 format, the web demo, the key registry, on-image
   labels, and the simple `create.py`/`check.py` flow.
 
@@ -347,10 +356,14 @@ it is one signal among several, not a verdict on its own.
   harvest photos stay REAL. V4.1 adds an EXIF tiebreaker: the
   max-rule false-positived a real narzo selfie (primary 0.003 REAL,
   Organika 0.93 AI), so when the models strongly disagree and the
-  photo carries camera EXIF, the primary call wins (signalled as
+  photo carries camera EXIF, the primary verdict wins (signalled as
   `exif-tiebreak`); without camera EXIF the max-rule stands, so
-  cafe-man stays caught. EXIF can be faked, so this reduces that
-  class of false positive — it does not eliminate it. The ensemble
+  cafe-man stays caught. V4.2 widens the rule to a primary that
+  only leans real (p_ai < 0.5): the 1647 selfie scored primary
+  0.33 on its untouched original, so it now comes back UNCERTAIN
+  instead of AI — an uncertain primary is never upgraded to REAL.
+  EXIF can be faked, so this reduces that class of false positive
+  — it does not eliminate it. The ensemble
   was measured on 5 fixtures only — do not treat it as detection
   solved. Detection only says the
   image does not look like the AI images the model was trained on; it
@@ -395,7 +408,7 @@ it is one signal among several, not a verdict on its own.
 ## Tests
 
 ```bash
-~/.venv-qr/bin/python -m unittest discover   # 108 tests (~6 min: each
+~/.venv-qr/bin/python -m unittest discover   # 123 tests (~7 min: each
                                               # subprocess call loads the AI model)
 ~/.venv-qr/bin/python "Unit test Qr.py"       # 7 V1 tests
 ```

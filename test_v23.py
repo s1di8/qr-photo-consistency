@@ -206,6 +206,44 @@ class TestV23(unittest.TestCase):
         self.assertEqual(result["integrity"], "REAL", result["lines"])
         self.assertTrue(result["device_match"])
 
+    def test_samsung_a30s_signs_and_matches(self):
+        # The friend's phone (live-tested 2026-12-10): a real photo
+        # from a Samsung SM-A307GN was flagged UNCERTAIN only because
+        # signing fell back to a hardcoded RMX750. The registry now
+        # knows the phone, so the QR claims SM-A307GN and verifies.
+        img = make_jpeg_with_exif(self.tmp, "a30s.jpg", make="samsung",
+                                  model="samsung SM-A307GN",
+                                  dt_str="2026:12:10 08:34:00")
+        info = self._sign(img)
+        self.assertEqual(info["device"], "SM-A307GN", info["qr"])
+        result = verify(img, info["qr"], self.pub)
+        self.assertEqual(result["integrity"], "REAL", result["lines"])
+        self.assertTrue(result["device_match"])
+
+    def test_unknown_exif_model_gets_sanitized_code(self):
+        # A camera the registry does not know: the QR records a code
+        # derived from the EXIF model itself, and verification accepts
+        # it when the same derivation from the photo's EXIF agrees —
+        # never a hardcoded phone, never a false mismatch.
+        img = make_jpeg_with_exif(self.tmp, "xiaomi.jpg", make="Xiaomi",
+                                  model="Xiaomi Redmi Note 99 Pro",
+                                  dt_str="2026:12:07 10:30:00")
+        info = self._sign(img)
+        self.assertEqual(info["device"], "NOTE-99-PRO", info["qr"])
+        result = verify(img, info["qr"], self.pub)
+        self.assertEqual(result["integrity"], "REAL", result["lines"])
+        self.assertTrue(result["device_match"])
+
+    def test_no_exif_gets_unknown_not_a_phone(self):
+        # No camera EXIF at all: the QR honestly says UNKNOWN — never
+        # a specific phone model — and the device check is skipped.
+        img = make_jpeg_with_exif(self.tmp, "noexif.jpg")
+        info = self._sign(img)
+        self.assertEqual(info["device"], "UNKNOWN", info["qr"])
+        result = verify(img, info["qr"], self.pub)
+        self.assertEqual(result["integrity"], "REAL", result["lines"])
+        self.assertIsNone(result["device_match"])
+
     def test_detection_ignores_embedded_label(self):
         # Rule 1: the photo carries a written "AI-generated" label in
         # its EXIF description. Detection looks at pixels, not at the

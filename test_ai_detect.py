@@ -36,6 +36,8 @@ GUITAR = FIX / "guitar-sunset-ai.jpg"
 CAFE_MAN = FIX / "cafe-outfit-man-ai.jpg"
 JALAN = FIX / "jalan-bogor-narzo-real.jpg"
 SELFIE = FIX / "selfie-red-shirt-real.jpg"
+SELFIE_1647 = FIX / "selfie-real-1647.jpg"
+SELFIE_1647_ORIG = FIX / "selfie-real-1647-original.jpg"
 # Real harvest photo also used by test_simple / test_qr_scan.
 HARVEST = Path.home() / "workspace/user/files/1000907693_0_9tih.jpg"
 
@@ -206,15 +208,22 @@ class TestSecondOpinion(unittest.TestCase):
 
 
 class TestExifTiebreak(unittest.TestCase):
-    """V4.1: when the two models strongly disagree, camera EXIF
-    breaks the tie in favour of the primary (real) call.
+    """V4.1/V4.2: when the two models strongly disagree, camera
+    EXIF breaks the tie in favour of the primary verdict.
 
     The red-shirt selfie is a real fresh narzo photo the live PWA
     flagged AI-GENERATED at 96%: primary 0.003 REAL, Organika
     0.93 AI, and the max-rule took the 0.93. The cafe-man AI
     portrait is the mirror image (primary 0.02, Organika 0.997)
     — the only evidence separating them is camera EXIF, which
-    the selfie has and cafe-man lacks. These tests pin that the
+    the selfie has and cafe-man lacks. V4.2 widened the rule:
+    the 1647 selfie scored primary 0.33 (UNCERTAIN, leaning
+    real) on its untouched original while Organika said 0.94 AI,
+    so the old rule (confident primary REAL only) still let the
+    live PWA call it AI. Now the tiebreaker fires whenever the
+    primary leans real (p_ai < 0.5) and the photo carries camera
+    EXIF — returning the primary verdict as-is, never upgrading
+    an UNCERTAIN primary to REAL. These tests pin that the
     tiebreaker fires exactly there and nowhere else.
     """
 
@@ -236,6 +245,37 @@ class TestExifTiebreak(unittest.TestCase):
         self.assertGreater(result["second_p_ai"], 0.75, result)
         self.assertLess(result["p_ai"], 0.25, result)
 
+    def test_1647_original_uncertain_with_exif_tiebreak(self):
+        # V4.2 widened branch: the untouched 1647 original scores
+        # primary 0.33 (UNCERTAIN, leaning real) while Organika
+        # says 0.94 AI, so the old rule (confident primary REAL
+        # only) could not fire and the live PWA called it AI.
+        # The widened rule returns the primary verdict as-is:
+        # UNCERTAIN, not upgraded to REAL.
+        self.assertTrue(self.available, "detector model unavailable")
+        self.assertTrue(self.second_available, "second model unavailable")
+        result = ai_detect.detect(SELFIE_1647_ORIG)
+        self.assertEqual(result["label"], "UN", result)
+        self.assertIn("exif-tiebreak", result["signals"])
+        self.assertNotIn("second-model-ai", result["signals"])
+        # Pin the widened branch itself: primary is between the
+        # old 0.25 line and the new 0.5 line, and Organika really
+        # did call this real photo AI.
+        self.assertGreater(result["p_ai"], 0.25, result)
+        self.assertLess(result["p_ai"], 0.5, result)
+        self.assertGreater(result["second_p_ai"], 0.75, result)
+
+    def test_1647_chat_copy_still_real_with_tiebreak(self):
+        # The downscaled chat copy scored primary 0.20 REAL, so
+        # it already passed under the old rule — it must still
+        # pass under the widened one.
+        self.assertTrue(self.available, "detector model unavailable")
+        self.assertTrue(self.second_available, "second model unavailable")
+        result = ai_detect.detect(SELFIE_1647)
+        self.assertEqual(result["label"], "RL", result)
+        self.assertIn("exif-tiebreak", result["signals"])
+        self.assertNotIn("second-model-ai", result["signals"])
+
     def test_cafe_man_still_ai_no_tiebreak(self):
         # No camera EXIF on the AI portrait, so the max-rule
         # stands and it stays caught.
@@ -256,8 +296,10 @@ class TestExifTiebreak(unittest.TestCase):
         self.assertNotIn("exif-tiebreak", result["signals"])
 
     def test_jimbaran_still_uncertain(self):
-        # Primary is UNCERTAIN here, not confidently REAL, so the
-        # tiebreaker cannot fire and the verdict is unchanged.
+        # Primary leans AI here (p_ai 0.73, above the 0.5 line)
+        # and the photo has no camera EXIF, so the tiebreaker
+        # (primary must lean real, p_ai < 0.5, plus camera EXIF)
+        # cannot fire and the verdict is unchanged.
         self.assertTrue(self.available, "detector model unavailable")
         self.assertTrue(self.second_available, "second model unavailable")
         result = ai_detect.detect(JIMBARAN)
@@ -293,6 +335,31 @@ class TestExifTiebreak(unittest.TestCase):
             self.assertNotIn("exif-tiebreak", result["signals"])
             # Without EXIF the max-rule stands: Organika's AI call
             # wins and the photo is (wrongly) AI again.
+            self.assertEqual(result["label"], "AI", result)
+            self.assertIn("second-model-ai", result["signals"])
+
+    def test_stripped_exif_1647_original_has_no_tiebreak(self):
+        # Control for the widened branch: the same 1647 original
+        # with EXIF stripped must NOT get the tiebreaker — this
+        # proves the EXIF condition is what flips it, not the
+        # widened p_ai line. Saved as PNG (lossless) so the pixels
+        # the models see are identical, only the metadata is gone.
+        import tempfile
+
+        from PIL import Image
+
+        self.assertTrue(self.available, "detector model unavailable")
+        self.assertTrue(self.second_available, "second model unavailable")
+        with tempfile.TemporaryDirectory() as tmp:
+            stripped = Path(tmp) / "selfie-1647-no-exif.png"
+            with Image.open(SELFIE_1647_ORIG) as img:
+                img.convert("RGB").save(stripped, format="PNG")
+            result = ai_detect.detect(stripped)
+            self.assertIn("no-camera-exif", result["signals"], result)
+            self.assertNotIn("exif-tiebreak", result["signals"])
+            # Without EXIF the max-rule stands: Organika's AI call
+            # wins and the photo is AI again (primary 0.33 is
+            # UNCERTAIN, so it cannot win on its own).
             self.assertEqual(result["label"], "AI", result)
             self.assertIn("second-model-ai", result["signals"])
 

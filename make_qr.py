@@ -37,6 +37,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from PIL import Image
 
+from equipment import UNKNOWN_DEVICE, device_code_from_exif
 from photo_analysis import auto_context
 from validator_qr import build_qr, check_qr_photo, dominant_rgb_hex
 
@@ -112,7 +113,11 @@ def main() -> None:
         print("Note: time cannot be guessed from the image — "
               "time check skipped (unless from EXIF / --tod).")
 
-    device = ctx["device_code"] or "RMX750"
+    # Device: registry code first; an unknown EXIF model is recorded
+    # from the EXIF itself; no EXIF at all is honestly UNKNOWN — never
+    # a hardcoded phone model (see sign_qr.py).
+    exif_model = (analysis.get("exif") or {}).get("camera_model")
+    device = ctx["device_code"] or device_code_from_exif(exif_model) or UNKNOWN_DEVICE
     weather = ctx["weather"] or "CLR"
     lighting = ctx["lighting"] or "BRIGHT"
     road_flag = ctx["road"]  # may be None -> road check skipped
