@@ -10,7 +10,13 @@ from the user, not from independent verification.
 - `guitar-sunset-ai.jpg` — AI (likely). A man playing guitar at
   sunset; treated as AI-generated for testing.
 - `cafe-outfit-man-ai.jpg` — AI. The AI-generated reference man from
-  the TikTok outfit content (brown leather jacket S ONE). KNOWN MISS:
-  the current detector calls it a real photo (p_ai ~0.02) — see
-  `test_ai_detect.py::test_cafe_man_known_miss`. Detector deep-dive
-  is V2.5 work (Thu 2026-12-10).
+  the TikTok outfit content (brown leather jacket S ONE). The primary
+  model alone calls it a real photo (p_ai ~0.02), but the second-opinion
+  ensemble catches it AI-GENERATED (p_ai ~0.997) — see
+  `test_ai_detect.py::TestSecondOpinion`. Verified live 2026-12-11:
+  REAL • AI-GENERATED (100%).
+- `jalan-bogor-narzo-real.jpg` — REAL. Street scene in Kabupaten
+  Bogor after rain, taken by the user on his narzo 50 5G,
+  2026-12-09 17:15 WIB. Camera EXIF intact (realme / narzo 50 5G).
+  Detector (2026-12-09): REAL, conf 0.9966, p_ai 0.0034 — clean
+  real-photo pass, good control fixture vs. the cafe-man miss.

@@ -1,7 +1,9 @@
 # Known gaps — QR photo consistency detector
 
-Draft 2026-12-10 (evening). Measured cases from live PWA / local tests today.
-Not yet pushed to the repo — review first, then decide if it ships with the next update.
+Draft 2026-12-10 (evening), status updates 2026-12-11. Measured cases
+from live PWA / local tests. This file is in the public repo; sections
+keep the original measured case and add an UPDATE line when a gap is
+partly or fully closed, so the history stays checkable.
 
 ## 1. Filtered selfies read as AI-generated (found 2026-12-10 ~18:48 WIB)
 
@@ -20,6 +22,13 @@ Not yet pushed to the repo — review first, then decide if it ships with the ne
   very common, so this will recur. Needs a filter/edited-vs-AI distinction;
   that is research, not a quick fix. Do not upload the photo to the public
   repo (private photo of a real person).
+- UPDATE 2026-12-11 (V4.6, live): detector AI + camera EXIF now reads
+  **EDITED** (amber stripe "Image edited / filtered", signal
+  `edited-filtered`); AI without camera EXIF stays AI-GENERATED, so the
+  cafe-man catch is preserved. Residual holes: a filtered selfie shared
+  through chat (EXIF stripped, like the WA copy above) still reads
+  AI-GENERATED, and an AI image with faked camera EXIF lands EDITED
+  instead of AI-GENERATED (still a warning; device-match still runs).
 
 ## 2. JPEG re-encoding washes out AI fingerprints (confirmed 2026-12-10)
 
@@ -28,7 +37,7 @@ Not yet pushed to the repo — review first, then decide if it ships with the ne
   verdict, only the encoding changed.
 - Fixture saved: `androe-poster-ai-original.png`.
 
-## 3. Screenshots have no category (found 2026-12-10 ~17:07 WIB)
+## 3. Screenshots have no category (found 2026-12-10; UNCERTAIN rule implemented 2026-12-11)
 
 - Case: slot-game win screenshot (Mahjong-style, file 1000908246.jpg) →
   **REAL • REAL PHOTO (89%)**. The detector is right that it is not
@@ -53,17 +62,19 @@ Not yet pushed to the repo — review first, then decide if it ships with the ne
 
 ## 4. Detector-coverage map — five AI types (planned for 2026-12-11)
 
-The detector is one still-image ViT classifier (primary) + EXIF
-tiebreak + a face veto that currently never fires (Bug 4, see
-V2.5-NOTES.md). Coverage is measured where a case exists, honest
-where it does not. The alternative — naming the AI type in the sign
-result — was NOT chosen; it needs new model research.
+The detector is an ensemble of two still-image ViT classifiers
+(primary + Organika sdxl-detector, max-rule) + EXIF tiebreak; the
+old face veto was dropped (Bug 4, see V2.5-NOTES.md). Coverage is
+measured where a case exists, honest where it does not. The
+alternative — naming the AI type in the sign result — was NOT
+chosen; it needs new model research. Table evidence below is
+2026-12-10 unless an UPDATE says otherwise.
 
 | # | AI type | Status | Evidence (2026-12-10 unless noted) |
 |---|---------|--------|--------------------------------------|
-| 1 | Text-to-image | CAUGHT, except photorealistic portraits | Guitar-sunset AI 0.99, BTS-style AI photo 100% AI. BUT cafe-man AI portrait p_ai 0.02 → confident REAL miss; Androe AI poster PNG 0.31 → UNCERTAIN. Newer generators leave fainter traces than the older ones the detector was trained on. |
+| 1 | Text-to-image | CAUGHT in measured cases; newer generators untested | Guitar-sunset AI 0.99, BTS-style AI photo 100% AI. Cafe-man AI portrait was a confident REAL miss on the primary alone (p_ai 0.02); UPDATE 2026-12-11: the ensemble catches it AI-GENERATED (100% live). Androe AI poster PNG 0.31 → UNCERTAIN (§2). Newer generators leave fainter traces than the older ones the detector was trained on. |
 | 2 | AI photo edit (object added/removed, inpainting) | SLIPPERY — mostly real pixels | No direct measured case yet. By design the detector reads whole-image AI traces, so an edit that keeps most real pixels is expected to slip through. Pre-signing edits are invisible to the signature layer too (Jimbaran was edited before signing → REAL • UNCERTAIN, honest but not flagged as edited). |
-| 3 | Face AI / deepfake (face swap, AI portrait) | SLIPPERY — no verified face model | Face-specialist veto does not work: Bug 4 showed the face model calls the AI cafe-man REAL 0.92. No verified replacement model yet. |
+| 3 | Face AI / deepfake (face swap, AI portrait) | PARTLY CAUGHT — no verified face model | Face-specialist veto does not work: Bug 4 showed the face model calls the AI cafe-man REAL 0.92, so the veto was dropped. UPDATE 2026-12-11: the general ensemble catches the cafe-man AI portrait; a true face swap is still untested and there is no verified face-specialist model. |
 | 4 | Video AI | NOT COVERED | Detector takes still images only; there is no video input path. Out of scope for the current detector. |
 | 5 | Enhancer / upscaler | UNTESTED, plausibly slippery | No measured case yet. Hypothesis, not a measurement: upscaling smooths sensor noise the same way a beauty filter does (§1), so it may read as AI the way filtered selfies do — or wash out AI traces the way JPEG re-encoding does (§2). Needs a test case. |
 
@@ -72,9 +83,12 @@ result — was NOT chosen; it needs new model research.
 - The Yunita false positive (§1) is ambiguous to the user: she may have
   used makeup, a filter, or both — both smooth the skin, so it is hard
   to tell which one pushed the detector to AI 100%.
-- Product meaning: the detector has no "edited" signal at all. Until
-  one is researched, a filtered/made-up real selfie and an AI portrait
-  are indistinguishable to it — both read as AI-generated.
+- Product meaning (2026-12-10): the detector had no "edited" signal
+  at all, so a filtered/made-up real selfie and an AI portrait were
+  indistinguishable to it — both read as AI-generated.
+  UPDATE 2026-12-11: the EDITED label (§1) now separates the
+  camera-EXIF case; makeup vs filter vs AI is still indistinguishable
+  when EXIF is stripped, and makeup alone (no filter) is untested.
 - Research direction (2026-12-11 agenda): sensor-noise / PRNU
   fingerprint — a real camera leaves a per-device noise pattern that
   filters, makeup and AI generation all disturb differently. Needs
