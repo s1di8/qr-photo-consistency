@@ -47,6 +47,11 @@ Layers, in order:
    always UNCERTAIN, with the signals listed for a human to read.
    (A real photo can easily have no EXIF: screenshots, chat-app
    recompression, crops. And an AI image can carry fake EXIF.)
+3. Screenshot rule (2026-12-11): a screenshot is not a camera photo,
+   so a REAL verdict on a screenshot-suspect image (no camera EXIF,
+   screen-shaped pixels) is downgraded to UNCERTAIN — "not
+   AI-generated" is not the same claim as "real camera photo". An
+   AI verdict is never downgraded. See SCREEN_ASPECT_MIN below.
 
 Call thresholds (chosen on the local 11-image eval set, 2026-12-08):
 the model outputs p_ai, the probability the image is AI-generated.
@@ -130,6 +135,33 @@ METHOD_HEURISTIC = "heur"  # no model available, signals only
 # p_ai cut-offs for a confident call (see module docstring).
 AI_CALL_THRESHOLD = 0.75
 REAL_CALL_THRESHOLD = 0.25
+
+# Screenshot rule (Bang's decision, 2026-12-10): a screenshot is not
+# a camera photo, so it must not be stamped REAL PHOTO — it gets
+# UNCERTAIN. Measured trigger: a slot-game win screenshot signed
+# REAL • REAL PHOTO (89%), and a screenshot OF an AI image could
+# launder AI into REAL the same way. There is no screenshot
+# category in the models, so this is a heuristic, honestly labelled
+# with the "screenshot-suspect" signal: no camera EXIF AND
+# screen-shaped pixels — aspect ratio >= 1.95 (modern phones are
+# ~19.5:9 to 21:9; camera photos are 4:3 / 3:2 / 16:9) or an exact
+# common screen resolution (16:9 screens included). Camera EXIF
+# exempts a photo outright: the narzo shoots 1464x3264 (aspect
+# 2.23) and those are real camera photos. Accepted cost: a real
+# tall photo shared through chat (EXIF stripped) also lands
+# UNCERTAIN instead of REAL PHOTO — without camera evidence it
+# cannot be told apart from a screenshot, and REAL PHOTO is a
+# claim we should not make blind. An AI verdict is never
+# downgraded: a screenshot of an AI image stays AI-GENERATED, the
+# stronger and safer label.
+SCREEN_ASPECT_MIN = 1.95
+SCREEN_RESOLUTIONS = {
+    (1080, 2400), (1080, 2340), (1080, 2280), (1080, 2160),
+    (1080, 1920), (1440, 3200), (1440, 3040), (1440, 2960),
+    (1440, 2560), (1170, 2532), (1179, 2556), (1290, 2796),
+    (1242, 2688), (1284, 2778), (828, 1792), (750, 1334),
+    (720, 1600), (720, 1560), (720, 1440), (720, 1280),
+}
 
 # A fresh detection only disputes a recorded label when it is this sure.
 # Every AI/REAL call already meets this by construction (see above).
@@ -306,6 +338,42 @@ def _heuristic_signals(image_path: Path) -> list[str]:
     return signals
 
 
+def _screenshot_suspect(signals: list[str]) -> bool:
+    """Screen-shaped pixels with no camera EXIF (see SCREEN_* above)."""
+    if "has-camera-exif" in signals:
+        return False
+    for signal in signals:
+        if signal.startswith("size-"):
+            try:
+                w, h = (int(x) for x in signal[5:].split("x"))
+            except ValueError:
+                return False
+            if (w, h) in SCREEN_RESOLUTIONS or (h, w) in SCREEN_RESOLUTIONS:
+                return True
+            return max(w, h) / max(1, min(w, h)) >= SCREEN_ASPECT_MIN
+    return False
+
+
+def _apply_screenshot_rule(result: dict) -> dict:
+    """Downgrade REAL -> UNCERTAIN for screenshot-suspect images.
+
+    The detector scores stay untouched (p_ai is what the models
+    said); only the label changes, because "not AI-generated" is
+    not the same claim as "real camera photo". AI and UNCERTAIN
+    verdicts pass through with the signal added for the detail view.
+    """
+    if not _screenshot_suspect(result["signals"]):
+        return result
+    result = dict(result)
+    result["signals"] = list(result["signals"]) + ["screenshot-suspect"]
+    if result["label"] == LABEL_REAL:
+        result["label"] = LABEL_UNCERTAIN
+        p_ai = result.get("p_ai")
+        result["confidence"] = (
+            round(max(p_ai, 1.0 - p_ai), 4) if p_ai is not None else 0.0)
+    return result
+
+
 def _detect_with_model(image_path: Path, loaded=None, source=None) -> dict:
     import torch
     from PIL import Image
@@ -449,17 +517,18 @@ def detect(image) -> dict:
             result = _detect_with_model(path)
             # V4 ensemble: the second detector votes — p_ai is the
             # max of the two, so the cafe-man miss is caught.
-            return _second_opinion(result, path) or result
+            result = _second_opinion(result, path) or result
+            return _apply_screenshot_rule(result)
         except Exception as exc:  # noqa: BLE001 - model failed: fall back
             _MODEL_ERROR = f"{type(exc).__name__}: {exc}"
-    return {
+    return _apply_screenshot_rule({
         "label": LABEL_UNCERTAIN,
         "confidence": 0.0,
         "method": METHOD_HEURISTIC,
         "model": None,
         "signals": _heuristic_signals(path),
         "p_ai": None,
-    }
+    })
 
 
 def origin_word(label: str) -> str:

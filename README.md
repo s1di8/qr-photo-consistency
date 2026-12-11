@@ -246,9 +246,17 @@ the repo folder, then the repo's `demo-public.pem`.
   `--registry keys.json` rejects expired/revoked keys (FAKE) and warns on
   unknown keys; with no registry, verification behaves exactly as before.
   Full design in `SIGNED_V2.md`.
-- **123 tests, all passing** — V1, photo analysis, equipment, QR scan,
+- **Screenshot rule** — a screenshot is not a camera photo, so it is
+  never stamped REAL PHOTO: no camera EXIF + screen-shaped pixels
+  (aspect ≥ 1.95 or an exact screen resolution) downgrades a REAL
+  verdict to UNCERTAIN. An AI verdict is never downgraded.
+- **Country of origin** — from GPS EXIF, shown as an ISO country code
+  (`ID`, `CN`, ...) in sign/verify results, resolved fully offline
+  (`location.py` + `countries.json`). Code + name only, never
+  coordinates; no GPS in the photo means no country shown.
+- **134 tests, all passing** — V1, photo analysis, equipment, QR scan,
   AI detection, V2.3 format, the web demo, the key registry, on-image
-  labels, and the simple `create.py`/`check.py` flow.
+  labels, location, and the simple `create.py`/`check.py` flow.
 
 ## On-image labels
 
@@ -408,7 +416,7 @@ it is one signal among several, not a verdict on its own.
 ## Tests
 
 ```bash
-~/.venv-qr/bin/python -m unittest discover   # 123 tests (~7 min: each
+~/.venv-qr/bin/python -m unittest discover   # 134 tests (~8 min: each
                                               # subprocess call loads the AI model)
 ~/.venv-qr/bin/python "Unit test Qr.py"       # 7 V1 tests
 ```

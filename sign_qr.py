@@ -176,8 +176,17 @@ def build_signed_qr(image_path, key, overrides: dict | None = None,
         loaded = registry if isinstance(registry, dict) else load_registry(registry)
         entry = get_key(loaded, fingerprint=key_fingerprint)
         key_id = entry.get("key_id") if entry else None
+    # Country of origin from GPS EXIF (location.py) — display
+    # metadata only, deliberately NOT in the QR string: the GPS is
+    # in the photo itself (covered by the hashes), so verify can
+    # recompute it from the presented file. No GPS -> None, never
+    # a guess and never a signer-typed claim.
+    from location import photo_country
+
+    country = photo_country(image_path)
     return {
         "qr": v2,
+        "country": country,
         "key_id": key_id,
         "key_fingerprint": key_fingerprint,
         "v1": v1,
@@ -239,6 +248,9 @@ def main() -> None:
           ", weather", analysis["weather"], ", road", analysis["road"],
           ", device", analysis["device_code"])
     print("Dominant colors:", info["hexes"])
+    if info.get("country"):
+        print(f"Photo country (GPS): {info['country']['code']} "
+              f"({info['country']['name']})")
     print("V1 payload:", info["v1"])
     print("SHA-256 of the image:", info["sha256"])
     print("pHash of the image:", info["phash"])

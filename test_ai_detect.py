@@ -448,5 +448,73 @@ class TestAiFieldAndMismatch(unittest.TestCase):
             "UNCERTAIN")
 
 
+class TestScreenshotRule(unittest.TestCase):
+    """Bang's decision (2026-12-10, implemented 2026-12-11): a
+    screenshot is not a camera photo, so it gets UNCERTAIN instead
+    of REAL PHOTO. Trigger case: a slot-game win screenshot signed
+    REAL • REAL PHOTO (89%)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.available = model_available()
+
+    def test_suspect_heuristic(self):
+        suspect = ai_detect._screenshot_suspect
+        # Tall screen shape, no camera EXIF -> suspect.
+        self.assertTrue(suspect(["no-camera-exif", "size-1080x2400"]))
+        self.assertTrue(suspect(["no-camera-exif", "size-918x2048"]))
+        # Landscape screenshot too.
+        self.assertTrue(suspect(["no-camera-exif", "size-2400x1080"]))
+        # 16:9 exact screen resolution -> suspect via the list.
+        self.assertTrue(suspect(["no-camera-exif", "size-1080x1920"]))
+        # Camera EXIF exempts outright (narzo shoots 1464x3264).
+        self.assertFalse(suspect(["has-camera-exif", "size-1464x3264"]))
+        # Photo-shaped, no EXIF -> not a screenshot claim.
+        self.assertFalse(suspect(["no-camera-exif", "size-4000x3000"]))
+        self.assertFalse(suspect(["no-camera-exif", "size-1254x1254"]))
+
+    def test_screenshot_of_real_photo_is_uncertain(self):
+        # Weird-photo case 6: screenshot a real camera photo from
+        # the gallery (EXIF gone, screen resolution). The detector
+        # says REAL; the screenshot rule must downgrade it.
+        import tempfile
+
+        from PIL import Image
+
+        self.assertTrue(self.available, "detector model unavailable")
+        with tempfile.TemporaryDirectory() as tmp:
+            shot = Path(tmp) / "screenshot-real.png"
+            with Image.open(JALAN) as img:
+                img.convert("RGB").resize((1080, 2400)).save(
+                    shot, format="PNG")
+            result = ai_detect.detect(shot)
+            self.assertIn("screenshot-suspect", result["signals"], result)
+            self.assertEqual(result["label"], "UN", result)
+            # The models still leaned real — p_ai is untouched.
+            self.assertLessEqual(result["p_ai"], 0.25, result)
+
+    def test_screenshot_of_ai_stays_ai(self):
+        # Weird-photo case 1: the cafe-man fixture IS a screenshot
+        # of an AI photo (918x2048, no EXIF). AI is never
+        # downgraded — screenshot-of-AI stays AI-GENERATED.
+        self.assertTrue(self.available, "detector model unavailable")
+        result = ai_detect.detect(CAFE_MAN)
+        self.assertIn("screenshot-suspect", result["signals"], result)
+        self.assertEqual(result["label"], "AI", result)
+
+    def test_camera_photo_tall_with_exif_not_suspect(self):
+        # The 1647 original is tall (1464x3264) but carries camera
+        # EXIF — a real camera photo, never screenshot-suspect.
+        self.assertTrue(self.available, "detector model unavailable")
+        result = ai_detect.detect(SELFIE_1647_ORIG)
+        self.assertNotIn("screenshot-suspect", result["signals"], result)
+
+    def test_jalan_with_exif_still_real(self):
+        self.assertTrue(self.available, "detector model unavailable")
+        result = ai_detect.detect(JALAN)
+        self.assertNotIn("screenshot-suspect", result["signals"], result)
+        self.assertEqual(result["label"], "RL", result)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

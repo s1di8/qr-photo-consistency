@@ -197,6 +197,7 @@ def verify(image_path, qr_string: str, public_key_path, overrides: dict | None =
         "key_status": "unchecked",
         "key_id": None,
         "key_fingerprint": None,
+        "country": None,
     }
 
     def done(verdict: str, reason: str = "") -> dict:
@@ -226,6 +227,16 @@ def verify(image_path, qr_string: str, public_key_path, overrides: dict | None =
         lines.append(f"AI label in QR: {describe(recorded_ai)}")
     else:
         lines.append("AI label in QR: none (V2.1 code, predates AI labels)")
+    # Country of origin from the presented photo's GPS EXIF
+    # (location.py). A fact about the file in hand, shown whatever
+    # the verdict — a FAKE photo from CN is still from CN. No GPS
+    # in the file means no country line; never guessed.
+    from location import photo_country
+
+    out["country"] = photo_country(image_path)
+    if out["country"]:
+        lines.append(f"Photo country (GPS): {out['country']['code']} "
+                     f"({out['country']['name']})")
 
     from cryptography.hazmat.primitives import serialization
     from cryptography.exceptions import InvalidSignature
@@ -328,6 +339,15 @@ def verify(image_path, qr_string: str, public_key_path, overrides: dict | None =
             + ", ".join(second_signals)
             + " (the second detector called this AI-generated; "
               "the primary model alone would have missed it)")
+    if "screenshot-suspect" in fresh_ai.get("signals", []):
+        # Bang's screenshot rule: screen-shaped pixels, no camera
+        # EXIF. A REAL call was downgraded to UNCERTAIN in
+        # ai_detect — say why, so UNCERTAIN here is not mistaken
+        # for detector doubt about AI.
+        lines.append(
+            "AI detection note: screenshot-suspect — no camera EXIF "
+            "and screen-shaped pixels, so this is not stamped REAL "
+            "PHOTO (a screenshot is not a camera photo)")
     mismatch_reason = ai_mismatch(recorded_ai, fresh_ai)
     out["mismatch_reason"] = mismatch_reason
     if mismatch_reason:
