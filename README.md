@@ -5,6 +5,7 @@ photo still matches — and what the photo is:
 
 ```
 REAL • REAL PHOTO (99%)      the file is the signed one, and it is a real photo
+REAL • EDITED (93%)          the file is the signed one; a real photo, filtered/edited
 REAL • AI-GENERATED (92%)    the file is the signed one, and it is AI-generated
 FAKE • ...                   the file was edited after signing, or the QR changed
 UNCERTAIN • ...              signature OK, but metadata or the AI label is disputed
@@ -14,8 +15,8 @@ Two independent axes, always shown together:
 
 - **Integrity** (REAL / FAKE / UNCERTAIN) — signature + hashes: is this
   the file that was signed?
-- **Origin** (REAL PHOTO / AI-GENERATED / UNCERTAIN) — AI detection:
-  what is this photo?
+- **Origin** (REAL PHOTO / EDITED / AI-GENERATED / UNCERTAIN) — AI
+  detection: what is this photo?
 
 The word REAL is never the whole answer. An AI image signed at creation
 verifies as `REAL • AI-GENERATED`, not just `REAL` — that is the point.
@@ -250,11 +251,16 @@ the repo folder, then the repo's `demo-public.pem`.
   never stamped REAL PHOTO: no camera EXIF + screen-shaped pixels
   (aspect ≥ 1.95 or an exact screen resolution) downgrades a REAL
   verdict to UNCERTAIN. An AI verdict is never downgraded.
+- **EDITED label** — detector says AI but the photo carries camera
+  EXIF: a real photo altered by a beauty filter/edit (smoothed skin
+  reads as AI to the models), labelled EDITED with an amber
+  "Image edited / filtered" stripe. AI without camera EXIF stays
+  AI-GENERATED, so the catch is preserved.
 - **Country of origin** — from GPS EXIF, shown as an ISO country code
   (`ID`, `CN`, ...) in sign/verify results, resolved fully offline
   (`location.py` + `countries.json`). Code + name only, never
   coordinates; no GPS in the photo means no country shown.
-- **134 tests, all passing** — V1, photo analysis, equipment, QR scan,
+- **139 tests, all passing** — V1, photo analysis, equipment, QR scan,
   AI detection, V2.3 format, the web demo, the key registry, on-image
   labels, location, and the simple `create.py`/`check.py` flow.
 
@@ -416,7 +422,7 @@ it is one signal among several, not a verdict on its own.
 ## Tests
 
 ```bash
-~/.venv-qr/bin/python -m unittest discover   # 134 tests (~8 min: each
+~/.venv-qr/bin/python -m unittest discover   # 139 tests (~8 min: each
                                               # subprocess call loads the AI model)
 ~/.venv-qr/bin/python "Unit test Qr.py"       # 7 V1 tests
 ```

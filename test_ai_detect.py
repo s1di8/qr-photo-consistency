@@ -38,6 +38,7 @@ JALAN = FIX / "jalan-bogor-narzo-real.jpg"
 SELFIE = FIX / "selfie-red-shirt-real.jpg"
 SELFIE_1647 = FIX / "selfie-real-1647.jpg"
 SELFIE_1647_ORIG = FIX / "selfie-real-1647-original.jpg"
+SELFIE_1649 = FIX / "selfie-real-1649.jpg"
 # Real harvest photo also used by test_simple / test_qr_scan.
 HARVEST = Path.home() / "workspace/user/files/1000907693_0_9tih.jpg"
 
@@ -514,6 +515,64 @@ class TestScreenshotRule(unittest.TestCase):
         result = ai_detect.detect(JALAN)
         self.assertNotIn("screenshot-suspect", result["signals"], result)
         self.assertEqual(result["label"], "RL", result)
+
+
+class TestEditedRule(unittest.TestCase):
+    """Bang's EDITED design (2026-12-11): detector says AI but the
+    photo carries camera EXIF -> EDITED (filtered real photo), not
+    AI-GENERATED. AI without camera EXIF stays AI-GENERATED, so
+    the catch is preserved."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.available = model_available()
+
+    def test_filtered_selfie_with_exif_is_edited(self):
+        # Synthetic beauty filter on the 1649 selfie, EXIF kept:
+        # measured primary p_ai 0.955 (smoothing reads as AI).
+        import tempfile
+
+        from PIL import Image, ImageEnhance, ImageFilter
+
+        self.assertTrue(self.available, "detector model unavailable")
+        with tempfile.TemporaryDirectory() as tmp:
+            filtered = Path(tmp) / "selfie-filtered.jpg"
+            with Image.open(SELFIE_1649) as img:
+                exif = img.getexif()
+                out = img.convert("RGB").filter(
+                    ImageFilter.GaussianBlur(3.0))
+                out = ImageEnhance.Brightness(out).enhance(1.08)
+                out = ImageEnhance.Color(out).enhance(1.25)
+                out = ImageEnhance.Contrast(out).enhance(1.05)
+                out.save(filtered, format="JPEG", quality=92, exif=exif)
+            result = ai_detect.detect(filtered)
+            self.assertIn("has-camera-exif", result["signals"], result)
+            self.assertIn("edited-filtered", result["signals"], result)
+            self.assertEqual(result["label"], "ED", result)
+            self.assertEqual(ai_detect.origin_word(result["label"]),
+                             "EDITED")
+
+    def test_ai_without_exif_stays_ai(self):
+        self.assertTrue(self.available, "detector model unavailable")
+        result = ai_detect.detect(CAFE_MAN)
+        self.assertEqual(result["label"], "AI", result)
+        self.assertNotIn("edited-filtered", result["signals"], result)
+
+    def test_real_with_exif_stays_real(self):
+        self.assertTrue(self.available, "detector model unavailable")
+        result = ai_detect.detect(JALAN)
+        self.assertEqual(result["label"], "RL", result)
+        self.assertNotIn("edited-filtered", result["signals"], result)
+
+    def test_edited_qr_field_roundtrip_and_mismatch(self):
+        result = {"label": "ED", "confidence": 0.93, "method": "vit"}
+        parsed = ai_detect.parse_ai_field(ai_detect.format_ai_field(result))
+        self.assertEqual(parsed["label"], "ED")
+        # Recorded EDITED vs fresh AI is a real disagreement.
+        fresh = {"label": "AI", "confidence": 0.99, "method": "vit"}
+        self.assertIsNotNone(ai_detect.ai_mismatch(parsed, fresh))
+        # Recorded EDITED vs fresh EDITED agrees.
+        self.assertIsNone(ai_detect.ai_mismatch(parsed, result))
 
 
 if __name__ == "__main__":

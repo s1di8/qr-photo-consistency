@@ -84,6 +84,17 @@ class TestLabelImage(unittest.TestCase):
         self.assertFalse(np.array_equal(a, f),
                          "AI and FAKE stripes must not render the same text")
 
+    def test_edited_stripe_amber(self):
+        # EDITED (2026-12-11): amber stripe, not the black AI stamp.
+        out = label_image(self.jalan, "EDITED")
+        orig, lab = _arr(self.jalan), _arr(out)
+        self.assertEqual(lab.shape[0], orig.shape[0] + round(orig.shape[0] * 0.07))
+        stripe = lab[orig.shape[0]:, :, :]
+        # Amber (245,176,65): red channel high, blue low — clearly
+        # not the near-black AI stripe.
+        self.assertGreater(stripe[:, :, 0].mean(), 180)
+        self.assertLess(stripe[:, :, 2].mean(), 120)
+
     def test_real_watermark_corner(self):
         out = label_image(self.jalan, "REAL", device="Realme narzo 50 5G",
                           photo_time="2026.12.09 17:15")

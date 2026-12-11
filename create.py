@@ -92,6 +92,8 @@ def _label_copy(image: Path, recheck_stdout: str, qr_txt: Path, is_v1: bool) -> 
     origin = line.split(" • ", 1)[1].strip()
     if origin.startswith("AI-GENERATED"):
         verdict = "AI"
+    elif origin.startswith("EDITED"):
+        verdict = "EDITED"
     elif origin.startswith("REAL PHOTO"):
         verdict = "REAL"
     else:

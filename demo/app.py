@@ -223,7 +223,7 @@ def _demo_keypair():
 
 def _verdict_classes(integrity: str, origin_label: str) -> tuple[str, str]:
     integrity_class = {"REAL": "ok", "FAKE": "bad"}.get(integrity, "warn")
-    origin_class = {"AI": "bad", "RL": "ok"}.get(origin_label, "mut")
+    origin_class = {"AI": "bad", "RL": "ok", "ED": "warn"}.get(origin_label, "mut")
     return integrity_class, origin_class
 
 
@@ -270,6 +270,8 @@ def _render_result(photo_path: Path, qr_png: Path | None, qr_text: str | None,
         headline, headline_class = "INVALID QR", "bad"
     elif origin_label == "AI":
         headline, headline_class = "AI-GENERATED", "bad"
+    elif origin_label == "ED":
+        headline, headline_class = "EDITED", "warn"
     elif origin_label == "RL":
         headline, headline_class = "REAL PHOTO", "ok"
     else:

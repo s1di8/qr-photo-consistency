@@ -52,6 +52,11 @@ Layers, in order:
    screen-shaped pixels) is downgraded to UNCERTAIN — "not
    AI-generated" is not the same claim as "real camera photo". An
    AI verdict is never downgraded. See SCREEN_ASPECT_MIN below.
+4. EDITED rule (2026-12-11): an AI verdict on a photo WITH camera
+   EXIF becomes EDITED — measured cases are real photos with a
+   beauty filter/edit, whose smoothed skin reads as AI to the
+   models. AI without camera EXIF stays AI-GENERATED, so the catch
+   is preserved. See LABEL_EDITED below.
 
 Call thresholds (chosen on the local 11-image eval set, 2026-12-08):
 the model outputs p_ai, the probability the image is AI-generated.
@@ -127,6 +132,20 @@ SECOND_MODEL_ID = "Organika/sdxl-detector"
 LABEL_AI = "AI"
 LABEL_REAL = "RL"
 LABEL_UNCERTAIN = "UN"
+# EDITED (2026-12-11, Bang's design): the detector says AI but the
+# photo carries camera EXIF — measured cases are real photos with a
+# beauty filter / edit (Yunita's filtered selfie, both models AI;
+# a DecoPic cat-filter photo, AI 93% with EXIF match; synthetic
+# beauty-filtered selfie, primary p_ai 0.955). Smoothing skin reads
+# as AI to the models, but the camera evidence says a real photo was
+# altered, so the honest origin is EDITED — not AI-GENERATED, and
+# not REAL PHOTO either. AI without camera EXIF stays AI-GENERATED
+# (cafe-man, guitar): generated/downloaded images have no camera
+# EXIF, so the catch is preserved. Residual hole, accepted: an AI
+# image with faked camera EXIF lands EDITED instead of AI — still a
+# warning label, never a clean REAL PHOTO, and the device-match
+# check still runs against the faked EXIF.
+LABEL_EDITED = "ED"
 
 # Method codes used inside the V2.3 QR.
 METHOD_MODEL = "vit"    # the ViT detector below
@@ -354,6 +373,25 @@ def _screenshot_suspect(signals: list[str]) -> bool:
     return False
 
 
+def _apply_edited_rule(result: dict) -> dict:
+    """AI verdict + camera EXIF -> EDITED (see LABEL_EDITED above).
+
+    Runs after the ensemble/tiebreaker: a tiebreak result is RL/UN,
+    never AI, so it passes through untouched. Scores stay as
+    measured — confidence still says how strongly the pixels look
+    AI, the label now says what that most likely means given the
+    camera evidence.
+    """
+    if result["label"] != LABEL_AI:
+        return result
+    if "has-camera-exif" not in result["signals"]:
+        return result
+    result = dict(result)
+    result["label"] = LABEL_EDITED
+    result["signals"] = list(result["signals"]) + ["edited-filtered"]
+    return result
+
+
 def _apply_screenshot_rule(result: dict) -> dict:
     """Downgrade REAL -> UNCERTAIN for screenshot-suspect images.
 
@@ -518,7 +556,7 @@ def detect(image) -> dict:
             # V4 ensemble: the second detector votes — p_ai is the
             # max of the two, so the cafe-man miss is caught.
             result = _second_opinion(result, path) or result
-            return _apply_screenshot_rule(result)
+            return _apply_screenshot_rule(_apply_edited_rule(result))
         except Exception as exc:  # noqa: BLE001 - model failed: fall back
             _MODEL_ERROR = f"{type(exc).__name__}: {exc}"
     return _apply_screenshot_rule({
@@ -532,11 +570,14 @@ def detect(image) -> dict:
 
 
 def origin_word(label: str) -> str:
-    """The origin axis in words: AI-GENERATED / REAL PHOTO / UNCERTAIN."""
+    """The origin axis in words: AI-GENERATED / REAL PHOTO / EDITED /
+    UNCERTAIN."""
     if label == LABEL_AI:
         return "AI-GENERATED"
     if label == LABEL_REAL:
         return "REAL PHOTO"
+    if label == LABEL_EDITED:
+        return "EDITED"
     return "UNCERTAIN"
 
 
@@ -562,7 +603,7 @@ def parse_ai_field(field: str) -> dict | None:
     if len(parts) != 3:
         return None
     label, conf, method = parts
-    if label not in (LABEL_AI, LABEL_REAL, LABEL_UNCERTAIN):
+    if label not in (LABEL_AI, LABEL_REAL, LABEL_UNCERTAIN, LABEL_EDITED):
         return None
     if method not in (METHOD_MODEL, METHOD_HEURISTIC):
         return None
@@ -579,22 +620,26 @@ def ai_mismatch(recorded: dict | None, fresh: dict) -> str | None:
     """Compare a recorded AI label with a fresh detection.
 
     Returns a human-readable reason when the fresh detection confidently
-    contradicts the recorded label, else None. Only a recorded AI or
-    REAL claim can be contradicted — an UNCERTAIN record claims nothing,
-    and a low-confidence fresh detection claims nothing either.
+    contradicts the recorded label, else None. Only a recorded AI,
+    REAL, or EDITED claim can be contradicted — an UNCERTAIN record
+    claims nothing, and a low-confidence fresh detection claims
+    nothing either.
     """
     if not recorded:
         return None
-    if recorded["label"] not in (LABEL_AI, LABEL_REAL):
+    claims = (LABEL_AI, LABEL_REAL, LABEL_EDITED)
+    if recorded["label"] not in claims:
         return None
-    if fresh["label"] not in (LABEL_AI, LABEL_REAL):
+    if fresh["label"] not in claims:
         return None
     if fresh["label"] == recorded["label"]:
         return None
     if fresh["confidence"] < HIGH_CONFIDENCE:
         return None
-    rec = "AI-generated" if recorded["label"] == LABEL_AI else "real photo"
-    now = "AI-generated" if fresh["label"] == LABEL_AI else "real photo"
+    words = {LABEL_AI: "AI-generated", LABEL_REAL: "real photo",
+             LABEL_EDITED: "edited/filtered"}
+    rec = words[recorded["label"]]
+    now = words[fresh["label"]]
     return (
         f"AI-detection mismatch: QR says {rec}, "
         f"detection now says {now} ({fresh['confidence']:.2f}, {fresh['method']})"

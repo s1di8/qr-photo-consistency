@@ -348,6 +348,15 @@ def verify(image_path, qr_string: str, public_key_path, overrides: dict | None =
             "AI detection note: screenshot-suspect — no camera EXIF "
             "and screen-shaped pixels, so this is not stamped REAL "
             "PHOTO (a screenshot is not a camera photo)")
+    if "edited-filtered" in fresh_ai.get("signals", []):
+        # Bang's EDITED rule: the pixels look AI to the detector
+        # but the photo carries camera EXIF — a real photo altered
+        # by a filter/edit, labelled EDITED, not AI-GENERATED.
+        lines.append(
+            "AI detection note: edited/filtered — the detector "
+            "reads these pixels as AI, but camera EXIF says a real "
+            "photo was altered (beauty filter / edit), so the "
+            "origin is EDITED, not AI-GENERATED")
     mismatch_reason = ai_mismatch(recorded_ai, fresh_ai)
     out["mismatch_reason"] = mismatch_reason
     if mismatch_reason:
