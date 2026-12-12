@@ -89,6 +89,7 @@ from ai_detect import (
     ai_mismatch,
     describe,
     detect,
+    explain,
     format_ai_field,
     origin_summary,
     parse_ai_field,
@@ -187,6 +188,7 @@ def verify(image_path, qr_string: str, public_key_path, overrides: dict | None =
         "fresh_ai": None,
         "origin": None,
         "origin_display": None,
+        "explanation": None,
         "mismatch_reason": None,
         "v1_result": None,
         "has_exif": False,
@@ -371,6 +373,10 @@ def verify(image_path, qr_string: str, public_key_path, overrides: dict | None =
     camera_model = (exif or {}).get("camera_model")
     out["device_qr"] = v1.split("|")[0]
     out["device_exif"] = camera_model
+    # Plain-English "why this label" for the result card / API.
+    out["explanation"] = explain(
+        fresh_ai, device=camera_model or out["device_qr"])
+    lines.append(f"Why: {out['explanation']}")
     # The device check only runs when the photo's EXIF actually names
     # a camera. A screenshot or chat recompression strips the camera
     # tag — that is "no device to compare", not a mismatch — so the

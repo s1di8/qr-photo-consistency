@@ -575,5 +575,84 @@ class TestEditedRule(unittest.TestCase):
         self.assertIsNone(ai_detect.ai_mismatch(parsed, result))
 
 
+class TestExplain(unittest.TestCase):
+    """English 'why this label' sentence (Bang, 2026-12-12)."""
+
+    def test_ai_no_exif_filtered_selfie_case(self):
+        result = {"label": "AI", "confidence": 0.7718, "method": "vit",
+                  "signals": ["no-camera-exif", "no-capture-time"]}
+        self.assertEqual(
+            ai_detect.explain(result),
+            "No camera data found, and AI patterns were "
+            "detected (77%).")
+
+    def test_ai_full_confidence(self):
+        result = {"label": "AI", "confidence": 0.9996, "method": "vit",
+                  "signals": ["no-camera-exif"]}
+        self.assertIn("(100%)", ai_detect.explain(result))
+
+    def test_edited_camera_photo_names_device(self):
+        result = {"label": "ED", "confidence": 0.9964, "method": "vit",
+                  "signals": ["has-camera-exif", "edited-filtered"]}
+        self.assertEqual(
+            ai_detect.explain(result, device="RMX3571"),
+            "Camera photo from RMX3571, but AI-style filtering "
+            "or editing was detected.")
+
+    def test_edited_unknown_device(self):
+        result = {"label": "ED", "confidence": 0.96, "method": "vit",
+                  "signals": ["has-camera-exif", "edited-filtered"]}
+        self.assertEqual(
+            ai_detect.explain(result, device="UNKNOWN"),
+            "Camera data is present, but AI-style filtering "
+            "or editing was detected.")
+
+    def test_real_with_device(self):
+        result = {"label": "RL", "confidence": 1.0, "method": "vit",
+                  "signals": ["has-camera-exif"]}
+        self.assertEqual(
+            ai_detect.explain(result, device="RMX3571"),
+            "Camera photo from RMX3571; no AI patterns detected.")
+
+    def test_real_no_exif(self):
+        result = {"label": "RL", "confidence": 0.9, "method": "vit",
+                  "signals": ["no-camera-exif"]}
+        self.assertEqual(
+            ai_detect.explain(result),
+            "No AI patterns detected, but no camera data "
+            "was found in the file.")
+
+    def test_uncertain_plain(self):
+        result = {"label": "UN", "confidence": 0.6, "method": "vit",
+                  "signals": ["has-camera-exif"]}
+        self.assertEqual(
+            ai_detect.explain(result),
+            "Not enough evidence to confirm whether this photo "
+            "is real, edited, or AI-generated.")
+
+    def test_uncertain_screenshot(self):
+        result = {"label": "UN", "confidence": 0.9, "method": "vit",
+                  "signals": ["no-camera-exif", "screenshot-suspect"]}
+        self.assertEqual(
+            ai_detect.explain(result),
+            "This looks like a screenshot, so where the photo "
+            "came from cannot be confirmed.")
+
+    def test_ai_screenshot_mentioned(self):
+        result = {"label": "AI", "confidence": 0.9, "method": "vit",
+                  "signals": ["no-camera-exif", "screenshot-suspect"]}
+        text = ai_detect.explain(result)
+        self.assertIn("AI patterns were detected (90%)", text)
+        self.assertIn("looks like a screenshot", text)
+
+    def test_recorded_label_without_signals(self):
+        # A label parsed back from the QR carries no signals; the
+        # sentence must not invent camera-data claims.
+        result = {"label": "AI", "confidence": 0.77, "method": "vit"}
+        self.assertEqual(
+            ai_detect.explain(result),
+            "AI patterns were detected in this image (77%).")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

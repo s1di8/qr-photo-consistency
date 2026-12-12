@@ -592,6 +592,64 @@ def origin_summary(result: dict) -> str:
     return f"{word} ({result['confidence'] * 100:.0f}%)"
 
 
+def explain(result: dict, device: str | None = None) -> str:
+    """One short, neutral English sentence saying WHY this label.
+
+    For the result card / API "explanation" field: laypeople should
+    not just see a verdict, they should see the evidence behind it
+    (Bang, 2026-12-12). Authenticity only — the wording never
+    accuses the person. `device` is the camera model when known
+    (EXIF or QR); "UNKNOWN"/empty counts as unknown. Percentage
+    formatting matches origin_summary (whole percent).
+    """
+    label = result.get("label", LABEL_UNCERTAIN)
+    signals = list(result.get("signals") or [])
+    has_exif = "has-camera-exif" in signals
+    no_exif = "no-camera-exif" in signals
+    screenshot = "screenshot-suspect" in signals
+    if device and str(device).strip().upper() == "UNKNOWN":
+        device = None
+    pct = f"{(result.get('confidence') or 0) * 100:.0f}%"
+
+    if label == LABEL_REAL:
+        if device:
+            text = (f"Camera photo from {device}; "
+                    "no AI patterns detected.")
+        elif has_exif:
+            text = ("Camera photo with camera data present; "
+                    "no AI patterns detected.")
+        elif no_exif:
+            text = ("No AI patterns detected, but no camera "
+                    "data was found in the file.")
+        else:
+            text = "No AI patterns were detected in this photo."
+    elif label == LABEL_EDITED:
+        if device:
+            text = (f"Camera photo from {device}, but AI-style "
+                    "filtering or editing was detected.")
+        else:
+            text = ("Camera data is present, but AI-style "
+                    "filtering or editing was detected.")
+    elif label == LABEL_AI:
+        if no_exif:
+            text = ("No camera data found, and AI patterns "
+                    f"were detected ({pct}).")
+        elif has_exif:
+            text = ("AI patterns were detected "
+                    f"({pct}), even though camera data is present.")
+        else:
+            text = f"AI patterns were detected in this image ({pct})."
+    elif screenshot:
+        text = ("This looks like a screenshot, so where the "
+                "photo came from cannot be confirmed.")
+    else:
+        text = ("Not enough evidence to confirm whether this "
+                "photo is real, edited, or AI-generated.")
+    if screenshot and label != LABEL_UNCERTAIN:
+        text += " It also looks like a screenshot."
+    return text
+
+
 def format_ai_field(result: dict) -> str:
     """Compact QR form: <label>|<confidence 2dp>|<method>, e.g. AI|0.97|vit."""
     return f"{result['label']}|{result['confidence']:.2f}|{result['method']}"
