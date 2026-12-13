@@ -196,15 +196,18 @@ class TestSecondOpinion(unittest.TestCase):
         self.assertIn(result["label"], ("RL", "UN"), result)
 
     def test_harvest_real_photo_still_real(self):
-        # No face gate anymore: harvest stays REAL because BOTH
-        # models say so (primary 0.0009, second 0.0000), not
-        # because a gate kept a veto away.
+        # Both models say real (primary 0.0009, second 0.0000),
+        # but the harvest fixture has no camera EXIF, so since
+        # 2026-12-13 (AI wallpaper signed REAL PHOTO 93%) the
+        # provenance rule caps it at UNCERTAIN: REAL PHOTO
+        # requires camera evidence, not just clean pixels.
         if not HARVEST.exists():
             self.skipTest("harvest fixture missing")
         self.assertTrue(self.available, "detector model unavailable")
         self.assertTrue(self.second_available, "second model unavailable")
         result = ai_detect.detect(HARVEST)
-        self.assertEqual(result["label"], "RL", result)
+        self.assertEqual(result["label"], "UN", result)
+        self.assertIn("no-camera-evidence", result["signals"])
         self.assertNotIn("second-model-ai", result["signals"])
 
 

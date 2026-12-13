@@ -393,17 +393,32 @@ def _apply_edited_rule(result: dict) -> dict:
 
 
 def _apply_screenshot_rule(result: dict) -> dict:
-    """Downgrade REAL -> UNCERTAIN for screenshot-suspect images.
+    """Downgrade REAL -> UNCERTAIN without camera evidence.
 
     The detector scores stay untouched (p_ai is what the models
     said); only the label changes, because "not AI-generated" is
     not the same claim as "real camera photo". AI and UNCERTAIN
     verdicts pass through with the signal added for the detail view.
+
+    Widened 2026-12-13 (Bang's live APK test): an AI Spider-Man
+    wallpaper (webp, no camera EXIF, not screen-shaped) signed
+    REAL • REAL PHOTO (93%) — illustration-style AI slips past
+    both models. REAL PHOTO is a provenance claim, so it now
+    requires camera EXIF outright, not just non-screenshot shape.
+    Accepted cost: a real photo shared through chat (EXIF
+    stripped) lands UNCERTAIN instead of REAL PHOTO.
     """
-    if not _screenshot_suspect(result["signals"]):
+    screenshot = _screenshot_suspect(result["signals"])
+    no_camera = "has-camera-exif" not in result["signals"]
+    if not screenshot and not no_camera:
         return result
     result = dict(result)
-    result["signals"] = list(result["signals"]) + ["screenshot-suspect"]
+    extra = []
+    if screenshot:
+        extra.append("screenshot-suspect")
+    if no_camera:
+        extra.append("no-camera-evidence")
+    result["signals"] = list(result["signals"]) + extra
     if result["label"] == LABEL_REAL:
         result["label"] = LABEL_UNCERTAIN
         p_ai = result.get("p_ai")
