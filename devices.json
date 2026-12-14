@@ -493,5 +493,660 @@
     "exif_keywords": [
       "apple m4"
     ]
+  },
+  "CPH2609": {
+    "type": "MOBILE",
+    "model": "OnePlus 13",
+    "processor": "Snapdragon 8 Elite",
+    "exif_keywords": [
+      "cph2609",
+      "oneplus 13",
+      "oneplus cph2609"
+    ]
+  },
+  "CPH2581": {
+    "type": "MOBILE",
+    "model": "OnePlus 12",
+    "processor": "Snapdragon 8 Gen 3",
+    "exif_keywords": [
+      "cph2581",
+      "oneplus 12"
+    ]
+  },
+  "NE2213": {
+    "type": "MOBILE",
+    "model": "OnePlus 10 Pro",
+    "processor": "Snapdragon 8 Gen 1",
+    "exif_keywords": [
+      "ne2213",
+      "oneplus 10 pro"
+    ]
+  },
+  "HTC-U24P": {
+    "type": "MOBILE",
+    "model": "HTC U24 pro",
+    "processor": "Snapdragon 7 Gen 3",
+    "exif_keywords": [
+      "htc u24 pro",
+      "u24 pro"
+    ]
+  },
+  "HTC-U23P": {
+    "type": "MOBILE",
+    "model": "HTC U23 pro",
+    "processor": "Snapdragon 7 Gen 1",
+    "exif_keywords": [
+      "htc u23 pro",
+      "u23 pro"
+    ]
+  },
+  "XT2401": {
+    "type": "MOBILE",
+    "model": "Motorola Edge 50 Pro",
+    "processor": "Snapdragon 7 Gen 3",
+    "exif_keywords": [
+      "xt2401",
+      "motorola edge 50 pro",
+      "edge 50 pro"
+    ]
+  },
+  "XT2303": {
+    "type": "MOBILE",
+    "model": "Motorola Edge 40",
+    "processor": "Dimensity 8020",
+    "exif_keywords": [
+      "xt2303",
+      "motorola edge 40"
+    ]
+  },
+  "XT2141": {
+    "type": "MOBILE",
+    "model": "Motorola Moto G60",
+    "processor": "Snapdragon 732G",
+    "exif_keywords": [
+      "xt2141",
+      "moto g60"
+    ]
+  },
+  "NOKIA-X30": {
+    "type": "MOBILE",
+    "model": "Nokia X30 5G",
+    "processor": "Snapdragon 695",
+    "exif_keywords": [
+      "nokia x30",
+      "ta-1450"
+    ]
+  },
+  "NOKIA-G42": {
+    "type": "MOBILE",
+    "model": "Nokia G42 5G",
+    "processor": "Snapdragon 480+",
+    "exif_keywords": [
+      "nokia g42",
+      "ta-1581"
+    ]
+  },
+  "XQ-EC54": {
+    "type": "MOBILE",
+    "model": "Sony Xperia 1 VI",
+    "processor": "Snapdragon 8 Gen 3",
+    "exif_keywords": [
+      "xq-ec54",
+      "xperia 1 vi",
+      "sony xq-ec54"
+    ]
+  },
+  "XQ-DQ54": {
+    "type": "MOBILE",
+    "model": "Sony Xperia 1 V",
+    "processor": "Snapdragon 8 Gen 2",
+    "exif_keywords": [
+      "xq-dq54",
+      "xperia 1 v"
+    ]
+  },
+  "AI2401": {
+    "type": "MOBILE",
+    "model": "ASUS ROG Phone 8 Pro",
+    "processor": "Snapdragon 8 Gen 3",
+    "exif_keywords": [
+      "ai2401",
+      "rog phone 8 pro",
+      "asus_ai2401"
+    ]
+  },
+  "AI2205": {
+    "type": "MOBILE",
+    "model": "ASUS Zenfone 10",
+    "processor": "Snapdragon 8 Gen 2",
+    "exif_keywords": [
+      "ai2205",
+      "zenfone 10"
+    ]
+  },
+  "A065": {
+    "type": "MOBILE",
+    "model": "Nothing Phone (2)",
+    "processor": "Snapdragon 8+ Gen 1",
+    "exif_keywords": [
+      "a065",
+      "nothing phone (2)",
+      "nothing a065",
+      "nothing phone 2"
+    ]
+  },
+  "A142": {
+    "type": "MOBILE",
+    "model": "Nothing Phone (2a)",
+    "processor": "Dimensity 7200 Pro",
+    "exif_keywords": [
+      "a142",
+      "nothing phone (2a)",
+      "nothing phone 2a"
+    ]
+  },
+  "FP5": {
+    "type": "MOBILE",
+    "model": "Fairphone 5",
+    "processor": "Snapdragon 778G",
+    "exif_keywords": [
+      "fairphone 5",
+      "fp5"
+    ]
+  },
+  "GP7A": {
+    "type": "MOBILE",
+    "model": "Google Pixel 7a",
+    "processor": "Google Tensor G2",
+    "exif_keywords": [
+      "pixel 7a",
+      "google pixel 7a"
+    ]
+  },
+  "IPH15PM": {
+    "type": "MOBILE",
+    "model": "iPhone 15 Pro Max",
+    "processor": "Apple A17 Pro",
+    "exif_keywords": [
+      "iphone 15 pro max",
+      "iphone16,2"
+    ]
+  },
+  "I7-7700K": {
+    "type": "PC",
+    "model": "Intel Core i7-7700K",
+    "processor": "Intel Core i7-7700K",
+    "exif_keywords": [
+      "intel core i7-7700k",
+      "i7-7700k"
+    ]
+  },
+  "I5-7600K": {
+    "type": "PC",
+    "model": "Intel Core i5-7600K",
+    "processor": "Intel Core i5-7600K",
+    "exif_keywords": [
+      "intel core i5-7600k",
+      "i5-7600k"
+    ]
+  },
+  "I3-7350K": {
+    "type": "PC",
+    "model": "Intel Core i3-7350K",
+    "processor": "Intel Core i3-7350K",
+    "exif_keywords": [
+      "intel core i3-7350k",
+      "i3-7350k"
+    ]
+  },
+  "I7-8700K": {
+    "type": "PC",
+    "model": "Intel Core i7-8700K",
+    "processor": "Intel Core i7-8700K",
+    "exif_keywords": [
+      "intel core i7-8700k",
+      "i7-8700k"
+    ]
+  },
+  "I5-8600K": {
+    "type": "PC",
+    "model": "Intel Core i5-8600K",
+    "processor": "Intel Core i5-8600K",
+    "exif_keywords": [
+      "intel core i5-8600k",
+      "i5-8600k"
+    ]
+  },
+  "I3-8350K": {
+    "type": "PC",
+    "model": "Intel Core i3-8350K",
+    "processor": "Intel Core i3-8350K",
+    "exif_keywords": [
+      "intel core i3-8350k",
+      "i3-8350k"
+    ]
+  },
+  "I9-9900K": {
+    "type": "PC",
+    "model": "Intel Core i9-9900K",
+    "processor": "Intel Core i9-9900K",
+    "exif_keywords": [
+      "intel core i9-9900k",
+      "i9-9900k"
+    ]
+  },
+  "I7-9700K": {
+    "type": "PC",
+    "model": "Intel Core i7-9700K",
+    "processor": "Intel Core i7-9700K",
+    "exif_keywords": [
+      "intel core i7-9700k",
+      "i7-9700k"
+    ]
+  },
+  "I5-9600K": {
+    "type": "PC",
+    "model": "Intel Core i5-9600K",
+    "processor": "Intel Core i5-9600K",
+    "exif_keywords": [
+      "intel core i5-9600k",
+      "i5-9600k"
+    ]
+  },
+  "I9-10900K": {
+    "type": "PC",
+    "model": "Intel Core i9-10900K",
+    "processor": "Intel Core i9-10900K",
+    "exif_keywords": [
+      "intel core i9-10900k",
+      "i9-10900k"
+    ]
+  },
+  "I7-10700K": {
+    "type": "PC",
+    "model": "Intel Core i7-10700K",
+    "processor": "Intel Core i7-10700K",
+    "exif_keywords": [
+      "intel core i7-10700k",
+      "i7-10700k"
+    ]
+  },
+  "I5-10600K": {
+    "type": "PC",
+    "model": "Intel Core i5-10600K",
+    "processor": "Intel Core i5-10600K",
+    "exif_keywords": [
+      "intel core i5-10600k",
+      "i5-10600k"
+    ]
+  },
+  "I3-10100F": {
+    "type": "PC",
+    "model": "Intel Core i3-10100F",
+    "processor": "Intel Core i3-10100F",
+    "exif_keywords": [
+      "intel core i3-10100f",
+      "i3-10100f"
+    ]
+  },
+  "I9-11900K": {
+    "type": "PC",
+    "model": "Intel Core i9-11900K",
+    "processor": "Intel Core i9-11900K",
+    "exif_keywords": [
+      "intel core i9-11900k",
+      "i9-11900k"
+    ]
+  },
+  "I7-11700K": {
+    "type": "PC",
+    "model": "Intel Core i7-11700K",
+    "processor": "Intel Core i7-11700K",
+    "exif_keywords": [
+      "intel core i7-11700k",
+      "i7-11700k"
+    ]
+  },
+  "I5-11600K": {
+    "type": "PC",
+    "model": "Intel Core i5-11600K",
+    "processor": "Intel Core i5-11600K",
+    "exif_keywords": [
+      "intel core i5-11600k",
+      "i5-11600k"
+    ]
+  },
+  "I5-11400F": {
+    "type": "PC",
+    "model": "Intel Core i5-11400F",
+    "processor": "Intel Core i5-11400F",
+    "exif_keywords": [
+      "intel core i5-11400f",
+      "i5-11400f"
+    ]
+  },
+  "I9-12900K": {
+    "type": "PC",
+    "model": "Intel Core i9-12900K",
+    "processor": "Intel Core i9-12900K",
+    "exif_keywords": [
+      "intel core i9-12900k",
+      "i9-12900k"
+    ]
+  },
+  "I7-12700K": {
+    "type": "PC",
+    "model": "Intel Core i7-12700K",
+    "processor": "Intel Core i7-12700K",
+    "exif_keywords": [
+      "intel core i7-12700k",
+      "i7-12700k"
+    ]
+  },
+  "I5-12600K": {
+    "type": "PC",
+    "model": "Intel Core i5-12600K",
+    "processor": "Intel Core i5-12600K",
+    "exif_keywords": [
+      "intel core i5-12600k",
+      "i5-12600k"
+    ]
+  },
+  "I5-12400F": {
+    "type": "PC",
+    "model": "Intel Core i5-12400F",
+    "processor": "Intel Core i5-12400F",
+    "exif_keywords": [
+      "intel core i5-12400f",
+      "i5-12400f"
+    ]
+  },
+  "I9-13900K": {
+    "type": "PC",
+    "model": "Intel Core i9-13900K",
+    "processor": "Intel Core i9-13900K",
+    "exif_keywords": [
+      "intel core i9-13900k",
+      "i9-13900k"
+    ]
+  },
+  "I7-13700K": {
+    "type": "PC",
+    "model": "Intel Core i7-13700K",
+    "processor": "Intel Core i7-13700K",
+    "exif_keywords": [
+      "intel core i7-13700k",
+      "i7-13700k"
+    ]
+  },
+  "I5-13600K": {
+    "type": "PC",
+    "model": "Intel Core i5-13600K",
+    "processor": "Intel Core i5-13600K",
+    "exif_keywords": [
+      "intel core i5-13600k",
+      "i5-13600k"
+    ]
+  },
+  "I5-13400F": {
+    "type": "PC",
+    "model": "Intel Core i5-13400F",
+    "processor": "Intel Core i5-13400F",
+    "exif_keywords": [
+      "intel core i5-13400f",
+      "i5-13400f"
+    ]
+  },
+  "I7-14700K": {
+    "type": "PC",
+    "model": "Intel Core i7-14700K",
+    "processor": "Intel Core i7-14700K",
+    "exif_keywords": [
+      "intel core i7-14700k",
+      "i7-14700k"
+    ]
+  },
+  "I5-14600K": {
+    "type": "PC",
+    "model": "Intel Core i5-14600K",
+    "processor": "Intel Core i5-14600K",
+    "exif_keywords": [
+      "intel core i5-14600k",
+      "i5-14600k"
+    ]
+  },
+  "I5-14400F": {
+    "type": "PC",
+    "model": "Intel Core i5-14400F",
+    "processor": "Intel Core i5-14400F",
+    "exif_keywords": [
+      "intel core i5-14400f",
+      "i5-14400f"
+    ]
+  },
+  "U9-285K": {
+    "type": "PC",
+    "model": "Intel Core Ultra 9 285K",
+    "processor": "Intel Core Ultra 9 285K",
+    "exif_keywords": [
+      "intel core ultra 9 285k",
+      "ultra 9 285k"
+    ]
+  },
+  "U5-245K": {
+    "type": "PC",
+    "model": "Intel Core Ultra 5 245K",
+    "processor": "Intel Core Ultra 5 245K",
+    "exif_keywords": [
+      "intel core ultra 5 245k",
+      "ultra 5 245k"
+    ]
+  },
+  "R7-1800X": {
+    "type": "PC",
+    "model": "AMD Ryzen 7 1800X",
+    "processor": "AMD Ryzen 7 1800X",
+    "exif_keywords": [
+      "amd ryzen 7 1800x",
+      "ryzen 7 1800x"
+    ]
+  },
+  "R5-1600": {
+    "type": "PC",
+    "model": "AMD Ryzen 5 1600",
+    "processor": "AMD Ryzen 5 1600",
+    "exif_keywords": [
+      "amd ryzen 5 1600",
+      "ryzen 5 1600"
+    ]
+  },
+  "R3-1200": {
+    "type": "PC",
+    "model": "AMD Ryzen 3 1200",
+    "processor": "AMD Ryzen 3 1200",
+    "exif_keywords": [
+      "amd ryzen 3 1200",
+      "ryzen 3 1200"
+    ]
+  },
+  "R7-2700X": {
+    "type": "PC",
+    "model": "AMD Ryzen 7 2700X",
+    "processor": "AMD Ryzen 7 2700X",
+    "exif_keywords": [
+      "amd ryzen 7 2700x",
+      "ryzen 7 2700x"
+    ]
+  },
+  "R5-2600": {
+    "type": "PC",
+    "model": "AMD Ryzen 5 2600",
+    "processor": "AMD Ryzen 5 2600",
+    "exif_keywords": [
+      "amd ryzen 5 2600",
+      "ryzen 5 2600"
+    ]
+  },
+  "R9-3950X": {
+    "type": "PC",
+    "model": "AMD Ryzen 9 3950X",
+    "processor": "AMD Ryzen 9 3950X",
+    "exif_keywords": [
+      "amd ryzen 9 3950x",
+      "ryzen 9 3950x"
+    ]
+  },
+  "R7-3700X": {
+    "type": "PC",
+    "model": "AMD Ryzen 7 3700X",
+    "processor": "AMD Ryzen 7 3700X",
+    "exif_keywords": [
+      "amd ryzen 7 3700x",
+      "ryzen 7 3700x"
+    ]
+  },
+  "R5-3600": {
+    "type": "PC",
+    "model": "AMD Ryzen 5 3600",
+    "processor": "AMD Ryzen 5 3600",
+    "exif_keywords": [
+      "amd ryzen 5 3600",
+      "ryzen 5 3600"
+    ]
+  },
+  "R5-3500": {
+    "type": "PC",
+    "model": "AMD Ryzen 5 3500",
+    "processor": "AMD Ryzen 5 3500",
+    "exif_keywords": [
+      "amd ryzen 5 3500",
+      "ryzen 5 3500"
+    ]
+  },
+  "R9-5950X": {
+    "type": "PC",
+    "model": "AMD Ryzen 9 5950X",
+    "processor": "AMD Ryzen 9 5950X",
+    "exif_keywords": [
+      "amd ryzen 9 5950x",
+      "ryzen 9 5950x"
+    ]
+  },
+  "R7-5800X": {
+    "type": "PC",
+    "model": "AMD Ryzen 7 5800X",
+    "processor": "AMD Ryzen 7 5800X",
+    "exif_keywords": [
+      "amd ryzen 7 5800x",
+      "ryzen 7 5800x"
+    ]
+  },
+  "R7-5800X3D": {
+    "type": "PC",
+    "model": "AMD Ryzen 7 5800X3D",
+    "processor": "AMD Ryzen 7 5800X3D",
+    "exif_keywords": [
+      "amd ryzen 7 5800x3d",
+      "ryzen 7 5800x3d"
+    ]
+  },
+  "R5-5600X": {
+    "type": "PC",
+    "model": "AMD Ryzen 5 5600X",
+    "processor": "AMD Ryzen 5 5600X",
+    "exif_keywords": [
+      "amd ryzen 5 5600x",
+      "ryzen 5 5600x"
+    ]
+  },
+  "R5-5500": {
+    "type": "PC",
+    "model": "AMD Ryzen 5 5500",
+    "processor": "AMD Ryzen 5 5500",
+    "exif_keywords": [
+      "amd ryzen 5 5500",
+      "ryzen 5 5500"
+    ]
+  },
+  "R9-7950X": {
+    "type": "PC",
+    "model": "AMD Ryzen 9 7950X",
+    "processor": "AMD Ryzen 9 7950X",
+    "exif_keywords": [
+      "amd ryzen 9 7950x",
+      "ryzen 9 7950x"
+    ]
+  },
+  "R7-7800X3D": {
+    "type": "PC",
+    "model": "AMD Ryzen 7 7800X3D",
+    "processor": "AMD Ryzen 7 7800X3D",
+    "exif_keywords": [
+      "amd ryzen 7 7800x3d",
+      "ryzen 7 7800x3d"
+    ]
+  },
+  "R5-7600": {
+    "type": "PC",
+    "model": "AMD Ryzen 5 7600",
+    "processor": "AMD Ryzen 5 7600",
+    "exif_keywords": [
+      "amd ryzen 5 7600",
+      "ryzen 5 7600"
+    ]
+  },
+  "R5-7500F": {
+    "type": "PC",
+    "model": "AMD Ryzen 5 7500F",
+    "processor": "AMD Ryzen 5 7500F",
+    "exif_keywords": [
+      "amd ryzen 5 7500f",
+      "ryzen 5 7500f"
+    ]
+  },
+  "R9-9950X3D": {
+    "type": "PC",
+    "model": "AMD Ryzen 9 9950X3D",
+    "processor": "AMD Ryzen 9 9950X3D",
+    "exif_keywords": [
+      "amd ryzen 9 9950x3d",
+      "ryzen 9 9950x3d"
+    ]
+  },
+  "R7-9700X": {
+    "type": "PC",
+    "model": "AMD Ryzen 7 9700X",
+    "processor": "AMD Ryzen 7 9700X",
+    "exif_keywords": [
+      "amd ryzen 7 9700x",
+      "ryzen 7 9700x"
+    ]
+  },
+  "R5-9600X": {
+    "type": "PC",
+    "model": "AMD Ryzen 5 9600X",
+    "processor": "AMD Ryzen 5 9600X",
+    "exif_keywords": [
+      "amd ryzen 5 9600x",
+      "ryzen 5 9600x"
+    ]
+  },
+  "APPLE-M2": {
+    "type": "PC",
+    "model": "Apple M2",
+    "processor": "Apple M2",
+    "exif_keywords": [
+      "apple m2",
+      "apple m2"
+    ]
+  },
+  "APPLE-M3": {
+    "type": "PC",
+    "model": "Apple M3",
+    "processor": "Apple M3",
+    "exif_keywords": [
+      "apple m3",
+      "apple m3"
+    ]
   }
 }

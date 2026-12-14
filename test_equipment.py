@@ -26,8 +26,9 @@ class TestEquipment(unittest.TestCase):
         self.assertEqual(get_device("RMX750")["model"], "Realme X7 5G (RMX750)")
 
     def test_devices_json_loaded(self):
-        # 53 devices from devices.json (2021-2026 expansion), on top of
-        # the 10 built-in ones
+        # 125 devices from devices.json (2021-2026 expansion plus the
+        # global brands and 2016+ CPUs added 2026-12-14), merged with
+        # the 10 built-in ones (4 overlap) = 131 total
         devices = load_devices()
         self.assertIn("GP8P", devices)
         self.assertIn("IPH16PM", devices)
@@ -35,7 +36,7 @@ class TestEquipment(unittest.TestCase):
         self.assertIn("A7IV", devices)
         self.assertIn("SM-S918", devices)
         self.assertIn("SM-A307GN", devices)
-        self.assertEqual(len(devices), 63)
+        self.assertEqual(len(devices), 131)
         # The validator sees those new devices too
         self.assertIn("GP8P", DEVICE_MAP)
 
@@ -73,6 +74,26 @@ class TestEquipment(unittest.TestCase):
             self.assertNotIn("RTX", proc)
             self.assertNotIn("Radeon", proc)
             self.assertNotIn("GPU", proc)
+
+    def test_global_brands_and_cpus_2026_12_14(self):
+        # Global brands Bang asked for: HTC, OnePlus, US/EU brands
+        self.assertEqual(find_device_by_exif("OnePlus 13"), "CPH2609")
+        self.assertEqual(find_device_by_exif("HTC U24 pro"), "HTC-U24P")
+        self.assertEqual(find_device_by_exif("Motorola Edge 50 Pro"), "XT2401")
+        self.assertEqual(find_device_by_exif("Nokia X30"), "NOKIA-X30")
+        self.assertEqual(find_device_by_exif("Sony Xperia 1 VI"), "XQ-EC54")
+        self.assertEqual(find_device_by_exif("Fairphone 5"), "FP5")
+        # Nothing writes the model with parentheses in EXIF, but the
+        # plain spelling must match too, and 2a must win over 2
+        self.assertEqual(find_device_by_exif("Nothing Phone (2a)"), "A142")
+        self.assertEqual(find_device_by_exif("Nothing Phone 2a"), "A142")
+        self.assertEqual(find_device_by_exif("Nothing Phone 2"), "A065")
+        # CPUs from 2016 on; longest keyword wins (5800X3D, not 5800X)
+        self.assertEqual(find_device_by_exif("Ryzen 7 5800X3D"), "R7-5800X3D")
+        # Chinese CPU brands stay unregistered on purpose (Bang,
+        # 2026-12-14: "tulisan aja -- not register")
+        self.assertIsNone(find_device_by_exif("Zhaoxin KX-7000"))
+        self.assertIsNone(find_device_by_exif("Loongson 3A6000"))
 
     def test_samsung_a30s_registered(self):
         # The friend's phone (live-tested 2026-12-10): its photo was

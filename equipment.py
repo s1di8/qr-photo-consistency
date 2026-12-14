@@ -73,10 +73,14 @@ def find_device_by_exif(camera_model: str | None, path: str | Path | None = None
     cam = str(camera_model or "").lower()
     if not cam:
         return None
+    best = None
+    best_len = 0
     for code, spec in load_devices(path).items():
-        if any(kw in cam for kw in spec.get("exif_keywords", ())):
-            return code
-    return None
+        for kw in spec.get("exif_keywords", ()):
+            if kw in cam and len(kw) > best_len:
+                best = code
+                best_len = len(kw)
+    return best
 
 
 def device_code_from_exif(camera_model: str | None) -> str | None:
