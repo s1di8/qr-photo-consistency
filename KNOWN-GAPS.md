@@ -59,6 +59,15 @@ partly or fully closed, so the history stays checkable.
   cannot be told apart from a screenshot, and REAL PHOTO should not be
   claimed blind. Measured: screenshot of jalan-bogor → REAL • UNCERTAIN;
   cafe-man (screenshot of AI) → AI-GENERATED. Tests: TestScreenshotRule.
+- UPDATE 2026-12-13 (V4.8, live): rule widened — REAL PHOTO now requires
+  camera EXIF outright, not just non-screenshot shape. Case: an AI
+  Spider-Man wallpaper (webp, no camera EXIF, not screen-shaped) signed
+  REAL • REAL PHOTO (93%) in Bang's live APK test; illustration-style AI
+  slips past both models. Now any no-camera-EXIF image the detector calls
+  REAL lands UNCERTAIN with signal "no-camera-evidence" (plus
+  "screenshot-suspect" when screen-shaped). Accepted cost grows: ANY real
+  photo shared through chat (EXIF stripped), tall or not, lands UNCERTAIN
+  instead of REAL PHOTO.
 
 ## 4. Detector-coverage map — five AI types (planned for 2026-12-11)
 
