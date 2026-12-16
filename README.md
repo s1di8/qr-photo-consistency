@@ -35,6 +35,15 @@ Try it in your browser (no install needed):
 
 Free hosting (Modal Starter, no card on file). The first request can take ~30 s while the AI models load; later requests are fast. See [DEPLOY.md](DEPLOY.md) for deploy notes and test results.
 
+The hosted JSON API exposes `GET /api/health`, `POST /api/sign`, and
+`POST /api/verify`. Sign and verify are rate-limited per IP: sign
+10/minute + 120/hour, verify 30/minute + 300/hour. The HTML demo routes
+(`/sign` and `/verify`) share the same buckets, so they cannot be used to
+bypass the API limit. Over the limit, the server returns HTTP 429 with a
+`Retry-After` header. Optional API-key auth is implemented in
+`api_security.py`; the public demo leaves `QR_API_KEY` unset so the PWA/APK
+keep working without an embedded secret.
+
 ## Quick start — just two commands
 
 ```bash
@@ -42,7 +51,8 @@ python3 create.py photo.jpg              # pic becomes QR (photo.qr.png + photo.
 python3 check.py photo.jpg photo.qr.png  # REAL • REAL PHOTO (99%)
 ```
 
-`create.py` creates a signed QR by default (V2.3 format — unchanged in V2.5) and re-checks it with
+`create.py` creates a signed QR by default (the signed V2 payload with the
+V2.3 AI-label fields; the current detector rules are V4.8) and re-checks it with
 `check.py` right away. `check.py` accepts the image as a local file or a URL,
 and the QR as a PNG/JPG file, a URL, a `.txt` file, or raw text. V1 and V2
 are detected automatically and the public key is found on its own (it
@@ -71,8 +81,9 @@ The result card shows, top to bottom: the verdict description (e.g.
 REAL PHOTO / AI-GENERATED / FAKE), the photo timestamp (clearly
 visible), then device, confidence, and method. The photo itself carries
 a small corner caption — verdict + timestamp — in the spirit of a phone
-camera watermark. Local demo only; it signs with a throwaway demo
-keypair and is never deployed publicly.
+camera watermark. Running `demo/app.py` locally signs with a throwaway demo
+keypair. The hosted demo/PWA above runs the same verdict flow on Modal; do
+not confuse the local demo keypair with a production signing key.
 
 The result can be downloaded as a text file ("Download result (.txt)").
 Privacy rule: the full address (GPS coordinates) is only readable
@@ -163,6 +174,25 @@ invert + Otsu) so damaged or re-saved QR pictures still decode.
 > gate is gone with the veto. The QR decode retry above is unaffected
 > and works as described.
 
+**V4 current origin rules.** The current detector is an ensemble: the
+primary model plus `Organika/sdxl-detector`, with the reported AI score
+driven by the stronger AI signal unless the EXIF tiebreaker rules above
+apply. Two provenance rules sit on top of the models:
+
+- **EDITED:** if the detector says AI but the photo carries camera EXIF,
+  the origin is EDITED, not AI-GENERATED. This is the filtered/edited real
+  photo case: beauty filters smooth skin and can read as AI to the models.
+- **REAL PHOTO requires camera EXIF (V4.8):** without camera proof, the
+  best origin label is UNCERTAIN. Screenshots, chat-app copies with EXIF
+  stripped, illustrations, and wallpapers therefore cannot be stamped REAL
+  PHOTO just because the detector leans real. The trade-off is honest but
+  real: a genuine photo whose EXIF was stripped also caps at UNCERTAIN.
+
+Residual hole: an AI image with faked camera EXIF can land as EDITED
+instead of AI-GENERATED. That is still a warning label, not a clean REAL
+PHOTO pass, and the device/EXIF checks still run against the presented
+metadata.
+
 ## QR formats
 
 ### V1 (unsigned)
@@ -182,13 +212,14 @@ Example: `RMX750|#947421|#AADEE0|#423B15|R0|CLR|07122026|1030`
 | `DDMMYYYY` | Valid calendar date |
 | `HHMM` | 24-hour time |
 
-### V2.3 (signed, current)
+### V2.3 (signed format)
 
 ```
 V2|<V1 payload>|<sha256>|<phash>|<AI label>|<AI conf>|<AI method>|<base64url signature>
 ```
 
-AI label: `AI` (AI-generated) / `RL` (real photo) / `UN` (uncertain).
+AI label: `AI` (AI-generated) / `RL` (real photo) / `ED`
+(edited/filtered) / `UN` (uncertain).
 AI confidence: 0.00–1.00. AI method: `vit` (ML model) / `heur`
 (heuristic fallback, no model). Signed message:
 `<V1 payload>|<sha256>|<phash>|<AI label>|<AI conf>|<AI method>`.
@@ -203,7 +234,7 @@ the repo folder, then the repo's `demo-public.pem`.
 - **One-command flow** — `create.py` / `check.py`, no flags required.
 - **Two-axis verdict** — integrity + origin, always together; the
   origin label is blunt ("AI-GENERATED") by design, no softening.
-- **AI detection (V2.3, V4)** — a ViT image classifier run locally on CPU
+- **AI detection (V2.3 fields, V4.8 rules)** — a ViT image classifier run locally on CPU
   (`manishpandey68/detection-of-ai-generated-images-through-ViT`);
   the label comes from detection, never from the signer. V4 adds a
   second-opinion ensemble: `Organika/sdxl-detector` always runs and
@@ -233,10 +264,10 @@ the repo folder, then the repo's `demo-public.pem`.
   `check.py`).
 - **Web demo** — `demo/app.py`, upload a photo, get a QR and a verdict
   in ~10 seconds.
-- **Device registry** — 63 devices (10 built in + 53 in `devices.json`):
-  popular Indonesian-market phones 2021–2026 (Samsung, Xiaomi/Redmi/Poco,
-  Oppo, Vivo, Realme incl. narzo 50 5G, Infinix, iPhone, Pixel, Tecno),
-  cameras, and PC CPUs — a PC is identified by CPU only, not GPU.
+- **Device registry** — 131 recognized devices (125 entries in
+  `devices.json` plus built-in fallbacks, deduplicated): global phone
+  brands, cameras, and PC CPUs from 2016 onward. A PC is identified by CPU
+  only, not GPU.
   Add a new one without touching validator code:
   `python3 register_device.py --code GP8P --model "Google Pixel 8 Pro" ...`
   EXIF camera models are matched to the registry automatically. A model
@@ -247,10 +278,10 @@ the repo folder, then the repo's `demo-public.pem`.
   `--registry keys.json` rejects expired/revoked keys (FAKE) and warns on
   unknown keys; with no registry, verification behaves exactly as before.
   Full design in `SIGNED_V2.md`.
-- **Screenshot rule** — a screenshot is not a camera photo, so it is
-  never stamped REAL PHOTO: no camera EXIF + screen-shaped pixels
-  (aspect ≥ 1.95 or an exact screen resolution) downgrades a REAL
-  verdict to UNCERTAIN. An AI verdict is never downgraded.
+- **Camera-EXIF rule (V4.8)** — REAL PHOTO requires camera EXIF.
+  Screenshots, chat-app copies with EXIF stripped, illustrations, and
+  wallpapers without camera proof cap at UNCERTAIN instead of REAL PHOTO.
+  An AI verdict is never downgraded by this rule.
 - **EDITED label** — detector says AI but the photo carries camera
   EXIF: a real photo altered by a beauty filter/edit (smoothed skin
   reads as AI to the models), labelled EDITED with an amber
@@ -260,9 +291,18 @@ the repo folder, then the repo's `demo-public.pem`.
   (`ID`, `CN`, ...) in sign/verify results, resolved fully offline
   (`location.py` + `countries.json`). Code + name only, never
   coordinates; no GPS in the photo means no country shown.
-- **139 tests, all passing** — V1, photo analysis, equipment, QR scan,
-  AI detection, V2.3 format, the web demo, the key registry, on-image
-  labels, location, and the simple `create.py`/`check.py` flow.
+- **API security** — `api_security.py` adds per-IP rate limits for
+  sign/verify (HTML demo routes share the same buckets), 429 +
+  `Retry-After` responses, and optional `QR_API_KEY` auth. The public demo
+  leaves the key unset for smooth PWA/APK use; `test_api_security.py`
+  covers the limiter/auth behavior with 9 tests.
+- **GenLayer registry** — `genlayer/` contains the PhotoVerdictRegistry
+  Intelligent Contract and a `genlayer-js` client example. It is deployed
+  on GenLayer Studionet (hosted dev network); public-testnet deploy is
+  still pending. See `genlayer/README.md`.
+- **159 discovered tests** — V1, photo analysis, equipment, QR scan,
+  AI detection, V2.3 format, the web demo, API security, the key registry,
+  on-image labels, location, and the simple `create.py`/`check.py` flow.
 
 ## On-image labels
 
@@ -296,17 +336,12 @@ python3 -m venv ~/.venv-qr
 
 Requirements: Python 3.9+, Pillow, qrcode, cryptography, numpy,
 opencv-python-headless, torch (CPU), transformers, huggingface_hub,
-Flask (see `requirements.txt`). The AI models download once from
+Flask (see `requirements.txt`). The current AI models download once from
 Hugging Face and are cached in `~/.cache/huggingface`: the primary
-detector (~330 MB) and the V2.5 face-specialist model (~340 MB); after
-that detection runs fully offline on CPU. V2.5 also needs a small
-face-detection model (YuNet ONNX, ~230 KB, from the opencv_zoo model
-zoo) at `~/.cache/qr-photo-consistency/face_detection_yunet_2023mar.onnx`
-— it is NOT downloaded automatically. Without that file the face-veto
-is silently skipped and detection falls back to the primary model
-(fail-closed). Override the paths with `QR_FACE_MODEL`; disable the
-veto entirely with `QR_AI_SECOND_MODEL=off`, and the face gate with
-`QR_FACE_MODEL=off`.
+detector (`manishpandey68/detection-of-ai-generated-images-through-ViT`)
+and the second-opinion model (`Organika/sdxl-detector`). After that,
+detection runs locally on CPU. Override the primary model with
+`QR_AI_MODEL`; disable the second model with `QR_AI_SECOND_MODEL=off`.
 
 ## Usage
 
@@ -401,11 +436,20 @@ it is one signal among several, not a verdict on its own.
   `SIGNED_V2.md` for the format implications and open decisions.
 - **Photo analysis is heuristic**, not a ML model — it can be unsure,
   and then it skips the check instead of guessing.
-- **No C2PA, watermark, or forensic analysis yet.** The on-image label
-  (a bottom stripe reading "Image generated by AI" for AI/FAKE photos,
-  a small corner watermark for real photos, in the style of a phone
-  camera watermark) is planned for later; the QR still lives next to
-  the image, nothing is embedded in the image file itself.
+- **No C2PA or forensic analysis yet.** The on-image label is implemented
+  as a separate derivative image (bottom stripe for AI/FAKE/EDITED, small
+  corner watermark for REAL PHOTO, no stamp for UNCERTAIN), but the QR
+  itself still lives next to the signed original; nothing is embedded in
+  the original image file.
+- **Pre-signing edits are invisible to the signature.** The signature
+  proves the file has not changed since signing and records the detector
+  label from signing time. If a photo was edited before it was signed, the
+  signature alone cannot reveal that earlier edit.
+- **API rate limiting is in-memory.** The limiter protects the free-tier
+  demo from casual abuse, but counters reset on cold start and only loosen
+  briefly. Optional same-origin auth can be spoofed by a non-browser
+  client, so the rate limit is the main protection for the public demo;
+  strict API-key mode is for API-only deployments.
 - `sign_qr.py` silently generates a new keypair if the private-key path
   does not exist — a typo can create a new identity. Keep `private.pem`
   safe; it is git-ignored and must never be shared or pushed.
@@ -422,19 +466,16 @@ it is one signal among several, not a verdict on its own.
 ## Tests
 
 ```bash
-~/.venv-qr/bin/python -m unittest discover   # 139 tests (~8 min: each
-                                              # subprocess call loads the AI model)
+~/.venv-qr/bin/python -m unittest discover   # 159 discovered tests
+                                              # (full run can be slow: model loads)
 ~/.venv-qr/bin/python "Unit test Qr.py"       # 7 V1 tests
 ```
 
-Detector fixtures live in `test_fixtures/` (photos the user sent,
-labels from the user): a real 2016 Jimbaran silhouette, an
-AI-generated guitar-at-sunset, the AI-generated cafe-outfit man, and a
-real Bogor street photo shot on a narzo 50 5G. Note: the photo (JPG)
-and QR-picture (PNG) fixtures are NOT in the GitHub repo — binary
-files cannot be pushed through the connector used for this repo — so a
-fresh clone fails the tests that read them. The `.txt` QR payloads are
-in the repo. To run the full suite locally, copy the fixtures in.
+Detector fixtures live in `test_fixtures/` in the repo: real and
+AI-generated photos, QR pictures, QR text payloads, and labeled derivatives
+used by the detector/demo tests. Some tests load the AI models, so the full
+suite is slower than the focused unit tests; run a single file such as
+`test_api_security.py` when checking only the API limiter/auth behavior.
 
 ## Versioning
 
@@ -447,36 +488,46 @@ in the repo. To run the full suite locally, copy the fixtures in.
 - **V2.3** — AI-detection origin label (detection, not
   self-declaration) + web demo + two-axis verdict (integrity • origin)
   + device-mismatch surfacing + photo timestamp in the result.
-- **V2.5 (current)** — face-veto (shipped with an inverted class
-  index — see "How it works"; fix in progress), QR decode retry
+- **V2.5** — face-veto experiment (shipped with an inverted class
+  index — see "How it works"; superseded by V4), QR decode retry
   hardening, and AI-detection-at-verify confirmed (already present
   since V2.3).
-- **V3** — not started yet.
+- **V4** — second-opinion detector ensemble (`Organika/sdxl-detector`),
+  replacing the face veto.
+- **V4.6** — EDITED origin label for detector-AI photos that still carry
+  camera EXIF (filtered/edited real-photo case).
+- **V4.8 (current detector rules)** — REAL PHOTO requires camera EXIF;
+  without camera proof the origin caps at UNCERTAIN.
+- **API security (2026-12-16)** — per-IP sign/verify rate limits, HTML
+  demo routes sharing the same buckets, and optional `QR_API_KEY` auth.
+
+Product/detector version numbers (V4.x) are separate from the QR payload
+format names (V1/V2/V2.3 fields).
 
 ## Roadmap
 
-- **Public demo (V2.5.1, planned):** host the web demo publicly
-  (Hugging Face Spaces recommended — free CPU, the model stays
-  cached/warm) so anyone can try it in ~10 seconds without Python, for
-  TikTok / investor / grant links.
-- **On-image label (later, user to make):** AI/FAKE photos get a bottom
-  stripe baked onto the picture reading "Image generated by AI" — it
-  stays visible wherever the image is uploaded, unlike a platform's
-  separate AI tag, which the platform may not show. Real photos get a
-  small corner watermark (device + date), like a phone camera
-  watermark ("narzo 50 5G / Kota Bogor | 2026.12.08 16:08"). The label
-  only checks authenticity; it is neutral by design, not meant to make
-  photos or people look bad.
-- **Device registry expansion (done Dec 2026):** 62 devices — popular
-  Indonesian-market phones 2021–2026 plus PC CPUs (CPU only, not GPU).
-  Weather codes: many variants, follow the existing pattern.
-- **Web3 (later):** image hash + signer-key registry on-chain (e.g.
-  Base); tying a wallet address to the photo/signature makes a scammer
-  traceable on-chain and exposed.
+- **Public demo/PWA (done):** hosted on Modal free tier; the PWA is
+  installable on Android and uses the same sign/verify flow.
+- **On-image label (done):** AI/FAKE/EDITED photos get a visible stripe on
+  a separate labeled derivative; REAL PHOTO gets a small corner watermark
+  (device + date); UNCERTAIN is not stamped. The label only checks
+  authenticity; it is neutral by design, not meant to make photos or
+  people look bad.
+- **Device registry expansion (done Dec 2026):** 131 recognized devices,
+  including global phone brands, cameras, and PC CPUs from 2016 onward
+  (CPU only, not GPU).
+- **GenLayer (Studionet done, public testnet pending):**
+  PhotoVerdictRegistry contract + client are in `genlayer/`; verdicts can
+  be registered, read back, and challenged on the hosted dev network.
+- **Base (January 2027):** registry/users path for the signed photo
+  verdicts, after the APK/demo milestone. Tying a wallet address to the
+  photo/signature would make a scammer traceable on-chain and exposed.
+- **Still pending:** trusted key registry hardening and a commercial-safe
+  detector license/replacement.
 - Focus: selfies (office use — attendance / field photos). The core is
   the photo's data: device, time, hash, signature. Fingerprints are out
   of scope.
 
 ## Project status
 
-Current version: **V2.5** · Language: Python 3.9+ · License: not set yet (no LICENSE file in the repo)
+Current version: **V4.8** · Language: Python 3.9+ · License: not set yet (no LICENSE file in the repo)
