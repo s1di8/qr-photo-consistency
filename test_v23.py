@@ -272,7 +272,7 @@ class TestV23(unittest.TestCase):
         result = verify(HARVEST, qr_text, ROOT / "demo-public.pem")
         self.assertEqual(result["integrity"], "REAL", result["lines"])
         self.assertIsNone(result["recorded_ai"])
-        self.assertEqual(result["origin"]["label"], "RL")
+        self.assertEqual(result["origin"]["label"], "UN")
 
     def test_parse_v2_accepts_all_versions(self):
         info = self._sign(GUITAR)

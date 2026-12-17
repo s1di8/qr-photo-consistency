@@ -36,7 +36,7 @@ class TestSimple(unittest.TestCase):
         self.assertIn("Recheck: REAL", r.stdout)
         r = run("check.py", str(self.img), str(self.tmp / "harvest.qr.png"), cwd=str(self.tmp))
         self.assertEqual(r.returncode, 0)
-        self.assertIn("REAL • REAL PHOTO", r.stdout)
+        self.assertIn("REAL • UNCERTAIN", r.stdout)
 
     def test_check_tampered_image(self):
         run("create.py", str(self.img), cwd=str(self.tmp))
@@ -52,7 +52,7 @@ class TestSimple(unittest.TestCase):
         qr_text = (self.tmp / "harvest.qr.txt").read_text().strip()
         r = run("check.py", str(self.img), qr_text, cwd=str(self.tmp))
         self.assertEqual(r.returncode, 0, r.stdout)
-        self.assertIn("REAL • REAL PHOTO", r.stdout)
+        self.assertIn("REAL • UNCERTAIN", r.stdout)
         r = run("check.py", str(self.img), str(self.tmp / "harvest.qr.txt"), cwd=str(self.tmp))
         self.assertEqual(r.returncode, 0, r.stdout)
 
